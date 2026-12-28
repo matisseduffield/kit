@@ -15,7 +15,7 @@ A copy is made every hour if something changed, every day, or only by hand. They
 
 Kit signs in nowhere. For Google Drive and OneDrive it writes to the folder that Google's or Microsoft's own program keeps in step, so one of those has to be set up on the PC. Another drive, a USB stick or any other folder works too. Nothing is copied until a place was chosen.
 
-All copies of the last two days stay, then one a day for a month, then one a week. After 90 days, or as long as you choose, they go, but the newest three never do. If an app's file is suddenly gone or damaged, there's no new copy and the older ones stay.
+All copies of the last two days stay, then one a day for a month, then one a week. After 90 days, or as long as you choose, they go, at most two with each new copy, but the newest three never do. If an app's file is suddenly gone or damaged, there's no new copy and the older ones stay.
 
 Going back always asks. It stops the app, copies how it is now, checks the older copy as a whole, puts it back, and starts the app again if it was running.
 
@@ -33,7 +33,7 @@ Kit goes online only for **Check for updates**, **Get** and **Update**, and once
 - "Offer new versions", behind the advanced options on an app's page, leaves that app the way it is.
 - **Remove** moves only the program to the Recycle Bin. What the app keeps stays on the PC.
 
-Kit doesn't look for new versions of itself yet. Those are on its page on GitHub.
+New versions of Kit itself are off until someone switches on "Tell me about new versions" on its About page. Then it asks once a day, and shows a badge on the popup's corner, as the other apps do. It replaces itself in the same way, but never while it's getting, removing or copying something.
 
 ## Trying it safely
 

@@ -15,7 +15,7 @@ use std::{
     time::Duration,
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, LocalFree, WAIT_OBJECT_0},
+    Foundation::{CloseHandle, HWND, LocalFree, WAIT_OBJECT_0},
     Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetFileVersionInfoSizeW, GetFileVersionInfoW, GetLogicalDrives, GetVolumeInformationW, VS_FIXEDFILEINFO, VerQueryValueW},
     System::{
@@ -171,10 +171,15 @@ fn version(exe: &Path) -> Option<String> {
 struct Running(windows_sys::Win32::Foundation::HANDLE);
 impl Drop for Running { fn drop(&mut self) { unsafe { CloseHandle(self.0) }; } }
 
+/// The window of an app's icon, which is there for as long as it runs.
+fn window(app: App) -> Option<HWND> {
+    let window = unsafe { FindWindowW(wide(&format!("{}Tray", app.name())).as_ptr(), null()) };
+    (!window.is_null()).then_some(window)
+}
+
 fn running(app: App) -> Option<Running> {
+    let window = window(app)?;
     unsafe {
-        let window = FindWindowW(wide(&format!("{}Tray", app.name())).as_ptr(), null());
-        if window.is_null() { return None }
         let mut id = 0;
         GetWindowThreadProcessId(window, &mut id);
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, id);
@@ -196,12 +201,19 @@ fn about(app: App, exe: PathBuf) -> renew::App {
     }
 }
 
+/// Whether a file can be this app's program. A browser that gets it again calls it `Stash (1).exe`, and that runs just as well.
+fn is_program(app: App, path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    let more = name.strip_prefix(&app.name().to_lowercase()).and_then(|rest| rest.strip_suffix(".exe"));
+    more.is_some_and(|more| more.is_empty() || more.strip_prefix(" (").and_then(|more| more.strip_suffix(')')).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+}
+
 /// Where an app's program is. What Windows starts comes first: a copy that's only being tried out may be running too.
-fn program(app: App, seen: Option<&PathBuf>) -> Option<PathBuf> {
+fn program(app: App, seen: Option<&Path>) -> Option<PathBuf> {
     let file = format!("{}.exe", app.name());
     let usual = [own_folder("Personal", "Documents"), folder("LOCALAPPDATA").map(|at| at.join("Programs"))].into_iter().flatten().map(|at| at.join(app.name()).join(&file));
-    let all = [registered(RUN, app.name()).as_deref().and_then(program_in), seen.cloned(), running(app).as_ref().and_then(program_of)];
-    all.into_iter().flatten().chain(usual).find(|path| path.file_name().is_some_and(|name| name.eq_ignore_ascii_case(&file)) && path.is_file())
+    let all = [registered(RUN, app.name()).as_deref().and_then(program_in), seen.map(PathBuf::from), running(app).as_ref().and_then(program_of)];
+    all.into_iter().flatten().chain(usual).find(|path| is_program(app, path) && path.is_file())
 }
 
 fn room(at: &Path) -> Option<u64> {
@@ -267,7 +279,7 @@ impl Machine for Real {
 
     fn look(&self, seen: &HashMap<App, PathBuf>) -> HashMap<App, Found> {
         App::ALL.into_iter().filter_map(|app| {
-            let exe = program(app, seen.get(&app))?;
+            let exe = program(app, seen.get(&app).map(PathBuf::as_path))?;
             Some((app, Found { version: version(&exe).unwrap_or_default(), along: is_along(app, &exe), exe }))
         }).collect()
     }
@@ -304,11 +316,14 @@ impl Machine for Real {
         done.then_some(()).ok_or_else(|| "Windows couldn’t open that".into())
     }
 
-    fn stop(&self, app: App, exe: &Path) -> Result<bool, String> {
-        let Some(process) = running(app) else { return Ok(false) };
+    fn stop(&self, app: App, exe: Option<&Path>) -> Result<Option<PathBuf>, String> {
+        let why = || format!("Close {} first", app.name());
+        // One that's there but doesn't let itself be looked at still has its files open.
+        let Some(process) = running(app) else { return if window(app).is_none() { Ok(None) } else { Err(why()) } };
+        let exe = program_of(&process).into_iter().chain(exe.map(PathBuf::from)).find(|exe| exe.is_file()).ok_or_else(why)?;
         // Each app knows how to ask the one that's running, whatever version that is.
-        if !open(&exe.to_string_lossy(), Some("--quit"), exe.parent()) || unsafe { WaitForSingleObject(process.0, PATIENCE) } != WAIT_OBJECT_0 { return Err(format!("Close {} first", app.name())) }
-        Ok(true)
+        if !open(&exe.to_string_lossy(), Some("--quit"), exe.parent()) || unsafe { WaitForSingleObject(process.0, PATIENCE) } != WAIT_OBJECT_0 { return Err(why()) }
+        Ok(Some(exe))
     }
 
     fn set_along(&self, app: App, exe: &Path, on: bool) -> Result<(), String> {
@@ -330,32 +345,38 @@ impl Machine for Real {
 
     fn can_get(&self) -> bool { true }
 
-    fn newest(&self) -> Result<HashMap<App, Newer>, String> {
+    fn newest(&self) -> Result<(HashMap<App, Newer>, Vec<App>), String> {
         let all: Vec<_> = std::thread::scope(|scope| {
             let asked: Vec<_> = App::ALL.into_iter().map(|app| (app, scope.spawn(move || renew::look(&about(app, PathBuf::new()))))).collect();
             asked.into_iter().map(|(app, answer)| (app, answer.join().unwrap_or_else(|_| Err("Windows didn’t let it".into())))).collect()
         });
         // One that can't be asked is no reason to say nothing about the others.
         if let [(_, Err(why)), ..] = all.as_slice() && all.iter().all(|(_, answer)| answer.is_err()) { return Err(why.clone()) }
-        Ok(all.into_iter().filter_map(|(app, answer)| {
+        let silent = all.iter().filter(|(_, answer)| answer.is_err()).map(|(app, _)| *app).collect();
+        Ok((all.into_iter().filter_map(|(app, answer)| {
             let (release, _) = answer.ok()??;
             Some((app, Newer { version: release.version.to_string(), says: release.news.join(", ") }))
-        }).collect())
+        }).collect(), silent))
     }
 
-    fn get(&self, app: App, folder: &Path, progress: &Progress) -> Result<PathBuf, String> {
-        let there = program(app, None);
+    fn get(&self, app: App, there: Option<&Path>, folder: &Path, progress: &Progress) -> Result<PathBuf, String> {
+        let there = program(app, there);
         let new = there.is_none();
         let what = about(app, there.unwrap_or_else(|| folder.join(app.name()).join(format!("{}.exe", app.name()))));
         let Some((release, _)) = renew::look(&what)? else {
             return Err(ELSEWHERE.into());
         };
+        // The newest may have been taken back since it was seen. One that's older never comes in its place.
+        let here = version(&what.exe).as_deref().and_then(renew::Version::read);
+        if !new && here.is_some_and(|here| release.version <= here) { return Ok(what.exe) }
         let file = renew::fetch(&what, &release, &progress.stop, &|percent| progress.part.store(u32::from(percent) * 10, Relaxed))?;
         progress.part.store(0, Relaxed);
         let ran = running(app).is_some();
         let start = if new || ran { renew::Start::Quietly } else { renew::Start::Not };
         let aside = || renew::close(&what, Duration::from_millis(PATIENCE.into())).map(|_| ());
         let back = || if ran && running(app).is_none() { let _ = what.start_quietly(); };
+        // Up to here it can stop at any time, but not while two programs change places.
+        let _under_way = popup::ending::under_way().ok_or("Kit is closing")?;
         renew::put(&what, &release, &file, &renew::Place { start, aside: &aside, back: &back })?;
         Ok(what.exe)
     }
@@ -384,6 +405,25 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_was_got_twice_is_still_the_app() {
+        for name in ["Stash.exe", "stash.EXE", "Stash (1).exe", "Stash (12).exe"] { assert!(is_program(App::Stash, Path::new(name)), "{name}") }
+        for name in ["Stash (previous).exe", "Stash ().exe", "Stash 2.exe", "Stash.exe.new", "Snap.exe", "Stash"] { assert!(!is_program(App::Stash, Path::new(name)), "{name}") }
+    }
+
+    #[test]
+    fn settings_that_are_held_open_arent_taken_for_none() {
+        use crate::prefs::Prefs;
+        use std::os::windows::fs::OpenOptionsExt;
+        let path = std::env::temp_dir().join(format!("kit-held-{}.json", std::process::id()));
+        Prefs { stays: vec![App::Stash], ..Default::default() }.save(&path).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        assert!(Prefs::load(&path).is_err());
+        drop(held);
+        assert_eq!(Prefs::load(&path).unwrap().stays, [App::Stash]);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
     fn what_is_locked_opens_again_and_nothing_else_does() {
         let locked = Real.lock(b"word").unwrap();
         assert!(locked.windows(4).all(|part| part != b"word"));
@@ -399,6 +439,6 @@ mod tests {
         assert!(!offers.iter().any(|offer| offer.kind == Kind::Drive('C')));
         assert!(Real.free(&std::env::temp_dir().join("not there")).is_some());
         // One that's running is somebody's: it's left alone.
-        if running(App::Snap).is_none() { assert_eq!(Real.stop(App::Snap, Path::new("Snap.exe")), Ok(false)) }
+        if running(App::Snap).is_none() { assert_eq!(Real.stop(App::Snap, Some(Path::new("Snap.exe"))), Ok(None)) }
     }
 }

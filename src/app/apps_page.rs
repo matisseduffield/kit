@@ -22,7 +22,7 @@ impl App {
             return;
         }
         let (words, kind) = if self.newer(tool).is_some() { ("Update", Kind::Blue) } else if self.is_here(tool) { ("Open", Kind::Quiet) } else { ("Get", Kind::Main) };
-        if button(ui, rect, Id::unique(("deed", tool)), words, None, kind, self.found.is_some()) {
+        if button(ui, rect, Id::unique(("deed", tool)), words, None, kind, self.found.is_some() && !self.is_changing(tool)) {
             match words {
                 "Open" => self.start(tool),
                 "Get" => self.fetch(tool, Some(false)),
@@ -74,7 +74,8 @@ impl App {
     pub(super) fn one_page(&mut self, ui: &egui::Ui, room: Rect, tool: Tool) {
         self.back_title(ui, room, tool.name());
         let Some(found) = self.get(tool).cloned() else { return };
-        let sure = self.panel.as_ref().is_some_and(|panel| panel.sure);
+        let changing = self.is_changing(tool);
+        let sure = self.panel.as_ref().is_some_and(|panel| panel.sure) && !changing;
         let newer = self.newer(tool).cloned();
         let (words, below) = match &newer {
             _ if sure => (format!("Remove {}?", tool.name()), "What it keeps stays on this PC".to_owned()),
@@ -89,7 +90,7 @@ impl App {
             if yes { self.remove(tool) }
         } else {
             self.deed(ui, Rect::from_min_size(end - vec2(84.0, 17.0), vec2(84.0, 34.0)), tool);
-            if newer.is_some() && !self.getting.contains_key(&tool) && button(ui, Rect::from_min_size(end - vec2(176.0, 17.0), vec2(84.0, 34.0)), Id::unique("open too"), "Open", None, Kind::Quiet, true) { self.start(tool) }
+            if newer.is_some() && !changing && button(ui, Rect::from_min_size(end - vec2(176.0, 17.0), vec2(84.0, 34.0)), Id::unique("open too"), "Open", None, Kind::Quiet, true) { self.start(tool) }
         }
         if self.panel.is_none() { return }
         // Rarely wanted, but never hidden once it's off.
@@ -108,7 +109,7 @@ impl App {
             if !on { self.copy_these(vec![tool], false) }
         }
         let state = self.prefs.states.get(&tool).cloned().unwrap_or_default();
-        let words = if state.copies == 0 { String::new() } else { format!("{}, {}", copies(state.copies), ago(state.sure, self.now())) };
+        let words = if state.copies == 0 { String::new() } else { format!("{}, {}", copies(state.copies), ago(self.sure(tool), self.now())) };
         if rows.link(Icon::Clock, VIOLET, "Copies", &words) { self.turn_to(Section::Backup, View::Copies(tool)) }
         if updating && rows.switch(Icon::Again, LEAF, "Offer new versions", !stays) {
             if stays { self.prefs.stays.retain(|other| *other != tool) } else { self.prefs.stays.push(tool) }
@@ -116,7 +117,7 @@ impl App {
             self.sound(Sound::Tick);
         }
         // It's asked about above by then.
-        let does: &[&str] = if sure { &[] } else { &["Remove"] };
+        let does: &[&str] = if sure || changing { &[] } else { &["Remove"] };
         if rows.button(Icon::Trash, GREY, "Remove from this PC", does).is_some() && let Some(panel) = &mut self.panel { panel.sure = true }
     }
 }

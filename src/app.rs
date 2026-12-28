@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Color32, Id, Key, Painter, PointerButton, Pos2, Rect, Sense, Stroke, TextureHandle, Vec2, pos2, vec2};
 use kit::{
-    NAME,
+    NAME, VERSION,
     apps::{App as Tool, Lock},
     backup::{self, Back, Copy, Done, Trouble},
     icons::Icon,
@@ -10,8 +10,9 @@ use kit::{
     prefs::{First, Kind as Spot, Often, Place, Prefs},
 };
 use popup::{
+    ending,
     look::{self, BLUE, QUIET, ROOM, TEXT, WIDTH, bold, medium, white},
-    motion, paint,
+    motion, notice, paint,
     platform::{self, Event, Window},
     sound::Sound,
 };
@@ -24,6 +25,7 @@ use std::{
 
 mod apps_page;
 mod backup_page;
+mod film;
 mod first_page;
 mod keeping;
 mod parts;
@@ -41,19 +43,19 @@ const MARGIN: f32 = 8.0;
 pub const WINDOW: Vec2 = vec2(860.0, 580.0);
 /// After signing in, when everything has had time to finish starting. In milliseconds.
 const STARTED: u32 = 90_000;
-/// How often it sees whether something is due. In milliseconds.
+/// How often it sees at least whether something is due. In milliseconds.
 const HOUR: u32 = 3_600_000;
 const DAY: u64 = 86_400;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Page { Main, Menu }
+pub enum Page { Main, Menu, News }
 
 /// What other threads found out.
 enum News {
     Looked(HashMap<Tool, Found>, Option<Games>),
     Offers(Vec<Offer>),
     /// Whether someone asked for it, and what's newest.
-    Newest(bool, Result<HashMap<Tool, Newer>, String>),
+    Newest(bool, Result<(HashMap<Tool, Newer>, Vec<Tool>), String>),
     Got(Tool, Result<PathBuf, String>),
     Along(Result<(), String>),
     Removed(Tool, Result<(), String>),
@@ -62,11 +64,14 @@ enum News {
     Picked(Option<PathBuf>),
     /// The same, for where new apps go.
     Installs(Option<PathBuf>),
+    /// The place for the copies is somewhere else now: from where, and to where.
+    Moved(PathBuf, PathBuf),
     Copying(Tool),
     /// Also to where.
     Copied(Tool, PathBuf, Result<Done, Trouble>),
     CopiedAll(bool),
-    Copies(Tool, Vec<Copy>),
+    /// None if the place isn't there.
+    Copies(Tool, Option<Vec<Copy>>),
     WentBack(Tool, Result<Back, String>),
 }
 
@@ -74,7 +79,17 @@ enum News {
 #[derive(Clone, Debug, PartialEq)]
 struct Games { many: usize, to: Option<String> }
 
-struct Toast { words: String, bad: bool, since: Instant }
+struct Toast {
+    words: String,
+    bad: bool,
+    /// None until it's first seen.
+    since: Option<Instant>,
+}
+
+impl Toast {
+    fn long(&self) -> f32 { if self.bad { 5.0 } else { 2.2 } }
+    fn is_over(&self) -> bool { self.since.is_some_and(|since| since.elapsed().as_secs_f32() > self.long()) }
+}
 
 pub struct App {
     ctx: egui::Context,
@@ -85,19 +100,23 @@ pub struct App {
     tell: mpsc::Sender<News>,
     news: mpsc::Receiver<News>,
     prefs: Prefs,
+    /// They're there, but something else had them open. Until they've been read nothing's saved, or that would take their place.
+    unread: bool,
 
     /// The apps that are on this PC. None until it's been looked.
     found: Option<HashMap<Tool, Found>>,
     games: Option<Games>,
-    newest: HashMap<Tool, Newer>,
     checking: bool,
     /// What's being got right now, and how far that is.
     getting: HashMap<Tool, Arc<Progress>>,
+    removing: HashSet<Tool>,
     keeping: keeping::Keeping,
     first: first_page::Picking,
     /// How many things are being done on the side.
     busy: Arc<AtomicUsize>,
 
+    /// New versions of Kit itself.
+    updates: renew::Updates,
     page: Page,
     /// The page that was drawn last, to see it turn.
     drawn: Page,
@@ -115,8 +134,11 @@ pub struct App {
     opened: Instant,
     had_focus: bool,
     size: Vec2,
-    /// For tests and pictures: the time it is.
+    /// How much smaller the window is drawn to fit its screen, and at which scale that was. None until it's needed.
+    fit: Option<(f32, f32)>,
+    /// For tests and pictures: the time it is, and the room there is.
     frozen: Option<u64>,
+    room: Option<(i32, i32)>,
     #[cfg(test)]
     heard: std::cell::RefCell<Vec<Sound>>,
 }
@@ -163,6 +185,8 @@ impl App {
         let window = Window::of(cc);
         let (tell, events) = mpsc::channel();
         let mut app = Self::with(cc.egui_ctx.clone(), window, std::env::var_os("KIT_DIR").map_or_else(platform::data_folder, PathBuf::from), machine::find(), events);
+        // One that's made up replaces nothing.
+        if !app.machine.pretends() { app.updates = notice::begin(&cc.egui_ctx, NAME, VERSION, &["settings.json"]) }
         platform::set_anchor(app.prefs.anchor);
         platform::set_icon(tray_picture(), NAME.into());
         let waker = cc.egui_ctx.clone();
@@ -173,11 +197,13 @@ impl App {
         if quietly {
             app.hushed = true;
             window.hide_once_drawn();
-            if app.is_watching() { platform::wake_in(STARTED) }
+            // Otherwise the first page asks for it.
+            if app.prefs.damaged { platform::notify(tray_picture(), "Kit’s settings were damaged".into(), "Pick again where copies go".into()) }
+            app.watch();
         } else {
             app.watch();
             motion::settle(app.prefs.still);
-            (app.unseen, app.open, app.welcome) = (false, true, !app.prefs.started);
+            (app.unseen, app.open, app.welcome) = (false, true, !app.prefs.started && !app.unread);
             app.refresh();
             motion::begin(&cc.egui_ctx, opening());
             // It isn't opened from the icon this time, which is when that's read otherwise.
@@ -190,10 +216,13 @@ impl App {
 
     fn with(ctx: egui::Context, window: Window, folder: PathBuf, machine: Arc<dyn Machine>, events: mpsc::Receiver<Event>) -> Self {
         let (tell, news) = mpsc::channel();
+        let prefs = Prefs::load(&folder.join("settings.json"));
         Self {
             ctx,
             window,
-            prefs: Prefs::load(&folder.join("settings.json")),
+            unread: prefs.is_err(),
+            prefs: prefs.unwrap_or_default(),
+            updates: notice::asleep(NAME, VERSION, &folder),
             folder,
             machine,
             events,
@@ -201,9 +230,9 @@ impl App {
             news,
             found: None,
             games: None,
-            newest: HashMap::new(),
             checking: false,
             getting: HashMap::new(),
+            removing: HashSet::new(),
             keeping: Default::default(),
             first: Default::default(),
             busy: Default::default(),
@@ -220,7 +249,9 @@ impl App {
             opened: Instant::now(),
             had_focus: false,
             size: Vec2::ZERO,
+            fit: None,
             frozen: None,
+            room: None,
             #[cfg(test)]
             heard: Default::default(),
         }
@@ -229,6 +260,9 @@ impl App {
     fn now(&self) -> u64 {
         self.frozen.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
     }
+
+    /// A time that was written down. One that's still to come is from when the clock was wrong, and then nobody knows: 0.
+    fn past(&self, at: u64) -> u64 { if at > self.now() + 60 { 0 } else { at } }
 
     /// Does something on the side and sends back what came of it.
     fn aside(&self, work: impl FnOnce(&dyn Machine) -> News + Send + 'static) {
@@ -247,6 +281,16 @@ impl App {
         self.aside(move |machine| News::Looked(machine.look(&seen), games(machine)));
     }
 
+    fn looked(&mut self, found: HashMap<Tool, Found>) {
+        let seen: HashMap<Tool, PathBuf> = found.iter().map(|(tool, found)| (*tool, found.exe.clone())).collect();
+        self.found = Some(found);
+        // One on a drive that's away is remembered.
+        if seen.iter().any(|(tool, exe)| self.prefs.seen.get(tool) != Some(exe)) {
+            self.prefs.seen.extend(seen);
+            self.keep_prefs();
+        }
+    }
+
     fn get(&self, tool: Tool) -> Option<&Found> { self.found.as_ref()?.get(&tool) }
 
     fn is_here(&self, tool: Tool) -> bool { self.get(tool).is_some() }
@@ -254,10 +298,13 @@ impl App {
     /// The newer version of an app that's on this PC. One that's to stay as it is, such as someone's own build, never has one.
     fn newer(&self, tool: Tool) -> Option<&Newer> {
         let found = self.get(tool).filter(|_| !self.prefs.stays.contains(&tool))?;
-        self.newest.get(&tool).filter(|newer| is_newer(&newer.version, &found.version))
+        self.prefs.newest.get(&tool).filter(|newer| is_newer(&newer.version, &found.version))
     }
 
     fn updates(&self) -> Vec<Tool> { Tool::ALL.into_iter().filter(|tool| self.newer(*tool).is_some()).collect() }
+
+    /// Whether an app is being updated, removed or put back to how it was. Until that's done nothing else happens to it.
+    fn is_changing(&self, tool: Tool) -> bool { self.getting.contains_key(&tool) || self.removing.contains(&tool) || self.keeping.going_back == Some(tool) }
 
     // ------------------------------------------------------------ getting, opening, removing
 
@@ -268,12 +315,13 @@ impl App {
             self.machine.page(&tool.page());
             return;
         }
-        if self.getting.contains_key(&tool) { return }
+        if self.is_changing(tool) { return }
+        self.toast = None;
         let progress = Arc::new(Progress::default());
         self.getting.insert(tool, progress.clone());
-        let folder = self.prefs.install.clone().unwrap_or_else(|| self.machine.usual());
+        let (there, folder) = (self.get(tool).map(|found| found.exe.clone()), self.prefs.install.clone().unwrap_or_else(|| self.machine.usual()));
         self.aside(move |machine| {
-            let end = machine.get(tool, &folder, &progress).and_then(|exe| {
+            let end = machine.get(tool, there.as_deref(), &folder, &progress).and_then(|exe| {
                 if let Some(along) = along { machine.set_along(tool, &exe, along)? }
                 Ok(exe)
             });
@@ -286,10 +334,12 @@ impl App {
     fn check(&mut self, sure: bool) {
         if self.checking || !self.machine.can_get() { return }
         self.checking = true;
+        if sure { self.toast = None }
         self.aside(move |machine| News::Newest(sure, machine.newest()));
     }
 
     fn start(&mut self, tool: Tool) {
+        if self.is_changing(tool) { return }
         let Some(exe) = self.get(tool).map(|found| found.exe.clone()) else { return };
         // Its popup comes where this one is.
         self.close();
@@ -306,9 +356,19 @@ impl App {
 
     /// Only the program goes, and only to the Recycle Bin. What it keeps stays.
     fn remove(&mut self, tool: Tool) {
+        if self.is_changing(tool) { return }
         let Some(exe) = self.get(tool).map(|found| found.exe.clone()) else { return };
+        self.removing.insert(tool);
         self.aside(move |machine| {
-            let end = machine.stop(tool, &exe).and_then(|_| machine.set_along(tool, &exe, false)).and_then(|()| machine.recycle(&exe));
+            let end = (|| {
+                let _under_way = ending::under_way().ok_or("Kit is closing")?;
+                let was_running = machine.stop(tool, Some(&exe))?;
+                if let Err(why) = machine.recycle(&exe) {
+                    if let Some(exe) = was_running { let _ = machine.open(&exe, true); }
+                    return Err(why);
+                }
+                machine.set_along(tool, &exe, false)
+            })();
             News::Removed(tool, end)
         });
     }
@@ -317,24 +377,25 @@ impl App {
         while let Ok(news) = self.news.try_recv() {
             match news {
                 News::Looked(found, games) => {
-                    let seen: HashMap<Tool, PathBuf> = found.iter().map(|(tool, found)| (*tool, found.exe.clone())).collect();
-                    // One on a drive that's away is remembered.
-                    if seen.iter().any(|(tool, exe)| self.prefs.seen.get(tool) != Some(exe)) {
-                        self.prefs.seen.extend(seen);
-                        self.keep_prefs();
-                    }
-                    (self.found, self.games) = (Some(found), games);
+                    self.looked(found);
+                    self.games = games;
                 }
                 News::Offers(offers) => self.offered(offers),
                 News::Newest(sure, end) => {
                     self.checking = false;
                     match end {
-                        Ok(newest) => {
-                            self.newest = newest;
-                            self.prefs.checked = self.now();
+                        Ok((mut newest, silent)) => {
+                            // What was known about those that couldn't be asked about still counts, and it's tried again soon.
+                            for tool in &silent { if let Some(before) = self.prefs.newest.remove(tool) { newest.insert(*tool, before); } }
+                            self.prefs.newest = newest;
+                            if silent.is_empty() { self.prefs.checked = self.now() }
                             self.keep_prefs();
+                            if sure && !silent.is_empty() {
+                                self.say_bad(if let [one] = silent[..] { format!("{} couldn’t be checked", one.name()) } else { format!("{} apps couldn’t be checked", silent.len()) });
+                                continue;
+                            }
                             // Without a single signed version nobody can say that it's the newest that's here.
-                            if sure && self.newest.is_empty() { self.say("No updates yet") } else if sure && self.updates().is_empty() { self.say("Everything is up to date") }
+                            if sure && self.prefs.newest.is_empty() { self.say("No updates yet") } else if sure && self.updates().is_empty() { self.say("Everything is up to date") }
                         }
                         Err(why) if sure => self.say_bad(why),
                         Err(_) => {}
@@ -342,6 +403,8 @@ impl App {
                 }
                 News::Got(tool, end) => {
                     self.getting.remove(&tool);
+                    // What's there now is the newest, also if an even newer one was taken back.
+                    if end.is_ok() && self.prefs.newest.remove(&tool).is_some() { self.keep_prefs() }
                     match end {
                         Ok(_) if self.getting.is_empty() => {
                             self.say(format!("{} is ready", tool.name()));
@@ -363,6 +426,7 @@ impl App {
                     self.refresh();
                 }
                 News::Removed(tool, end) => {
+                    self.removing.remove(&tool);
                     match end {
                         Ok(()) => {
                             if let Some(found) = &mut self.found { found.remove(&tool); }
@@ -382,6 +446,10 @@ impl App {
                     self.prefs.install = path;
                     self.keep_prefs();
                 },
+                News::Moved(from, to) => if let Some(place) = self.prefs.place.as_mut().filter(|place| place.path == from) {
+                    place.path = to;
+                    self.keep_prefs();
+                },
                 News::Copying(tool) => self.keeping.copying = Some(tool),
                 News::Copied(tool, to, end) => {
                     // What went to a place that isn't the one any more says nothing about this one.
@@ -398,13 +466,15 @@ impl App {
 
     fn take_events(&mut self) {
         while let Ok(event) = self.events.try_recv() {
+            if matches!(event, Event::Opened { .. } | Event::Keys | Event::Due) { self.read_again() }
             match event {
                 Event::Opened { .. } | Event::Keys => {
                     motion::settle(self.prefs.still);
                     self.page = if event == (Event::Opened { menu: true }) { Page::Menu } else { Page::Main };
                     // If it closed with a button held down, nobody heard it being let go.
                     self.ctx.input_mut(|i| i.pointer = Default::default());
-                    (self.hushed, self.unseen, self.open, self.toast) = (false, true, true, None);
+                    (self.hushed, self.unseen, self.open) = (false, true, true);
+                    self.clear_toast();
                     (self.opened, self.had_focus) = (Instant::now(), false);
                     if !self.machine.pretends() { self.along = platform::starts_with_windows() }
                     self.refresh();
@@ -427,7 +497,7 @@ impl App {
                     // It's awake now anyway, so a lost icon never stays away for long.
                     platform::check_icon();
                     self.copy_if_due();
-                    if self.prefs.check && self.now().saturating_sub(self.prefs.checked) >= DAY { self.check(false) }
+                    if self.prefs.check && self.now().saturating_sub(self.past(self.prefs.checked)) >= DAY { self.check(false) }
                     self.watch();
                 }
                 Event::Middle | Event::Locked => {}
@@ -436,21 +506,51 @@ impl App {
         self.take_news();
     }
 
-    fn is_watching(&self) -> bool { self.copies_by_itself() || self.prefs.check && self.machine.can_get() }
+    fn is_watching(&self) -> bool { self.unread || self.copies_by_itself() || self.prefs.check && self.machine.can_get() }
 
-    /// Wakes up once an hour, but only if there's something to do then.
-    fn watch(&self) { if self.is_watching() { platform::wake_in(HOUR) } }
+    /// Wakes up when something's due, and once an hour at least, but only if there's something to do then.
+    fn watch(&self) { if self.is_watching() { platform::wake_in(self.next_look()) } }
+
+    /// In how many milliseconds to look again whether something's due. Asking twice puts nothing off.
+    fn next_look(&self) -> u32 {
+        if self.unread || self.found.is_none() { return STARTED }
+        let check = (self.prefs.check && !self.checking && self.machine.can_get()).then(|| (self.past(self.prefs.checked) + DAY).saturating_sub(self.now()));
+        let next = check.into_iter().chain(self.next_copy()).min();
+        next.map_or(HOUR, |next| next.saturating_mul(1000).clamp(STARTED.into(), HOUR.into()) as u32)
+    }
+
+    fn read_again(&mut self) {
+        if !self.unread { return }
+        let Ok(prefs) = Prefs::load(&self.folder.join("settings.json")) else { return };
+        (self.prefs, self.unread) = (prefs, false);
+        self.watch();
+    }
 
     fn keep_prefs(&mut self) {
+        // A new version that's starting has the files to itself.
+        if platform::is_aside() { return }
+        if self.unread {
+            // What was just changed is lost, and not everything else.
+            self.read_again();
+            if self.unread { self.say_bad("Kit’s settings can’t be read just now") }
+            return;
+        }
         if let Err(why) = self.prefs.save(&self.folder.join("settings.json")) { self.say_bad(format!("Not saved. {why}")) }
     }
 
-    fn say(&mut self, words: impl Into<String>) { self.toast = Some(Toast { words: words.into(), bad: false, since: Instant::now() }) }
+    /// What went wrong isn't covered by something else that worked.
+    fn say(&mut self, words: impl Into<String>) {
+        if self.toast.as_ref().is_some_and(|toast| toast.bad && !toast.is_over()) { return }
+        self.toast = Some(Toast { words: words.into(), bad: false, since: None });
+    }
 
     fn say_bad(&mut self, words: impl Into<String>) {
         self.sound(Sound::No);
-        self.toast = Some(Toast { words: words.into(), bad: true, since: Instant::now() });
+        self.toast = Some(Toast { words: words.into(), bad: true, since: None });
     }
+
+    /// What went wrong while nothing was open still has to be seen.
+    fn clear_toast(&mut self) { self.toast = self.toast.take().filter(|toast| toast.bad && toast.since.is_none()) }
 
     fn sound(&self, sound: Sound) {
         if self.prefs.sounds > 0 {
@@ -462,6 +562,11 @@ impl App {
 
     // ------------------------------------------------------------ a frame
 
+    /// Whether a new version of Kit can take over: not while it's getting, removing or copying anything, or looking at what's there.
+    fn is_free(&self) -> bool {
+        self.getting.is_empty() && self.removing.is_empty() && self.keeping.copying.is_none() && self.keeping.going_back.is_none() && self.busy.load(Relaxed) == 0
+    }
+
     /// Windows, or someone with Alt and F4, wants the window gone. The program stays.
     fn answer_close(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) {
@@ -472,11 +577,14 @@ impl App {
 
     fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        notice::drawn(&ctx);
         self.answer_close(&ctx);
+        let zoom = self.zoom(&ctx);
+        ctx.set_zoom_factor(zoom);
         if self.panel.is_some() {
             self.draw_window(ui);
             if self.panel.is_some() {
-                let size = (WINDOW * ctx.pixels_per_point()).round();
+                let size = (WINDOW * ctx.native_pixels_per_point().unwrap_or(1.0) * zoom).round();
                 self.window.centre((size.x as i32, size.y as i32));
             }
             return;
@@ -484,7 +592,7 @@ impl App {
         let whole = self.whole();
         let sheet = Rect::from_min_size(Pos2::ZERO, whole).shrink(ROOM);
         let (focused, escape, beside) = ctx.input(|i| {
-            let beside = i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|at| !sheet.contains(at));
+            let beside = i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|at| !sheet.contains(at) && !(self.page == Page::Main && notice::on_badge(&self.updates, sheet, at)));
             (i.viewport().focused == Some(true), i.key_pressed(Key::Escape), beside)
         });
         let left = !focused && self.had_focus && self.opened.elapsed() > Duration::from_millis(250);
@@ -492,7 +600,10 @@ impl App {
             self.had_focus = true;
             platform::has_focus();
         }
-        let gone = escape || beside || left;
+        // From the new version it's back to the popup first.
+        let back = escape && self.page == Page::News;
+        if back { self.page = Page::Main }
+        let gone = escape && !back || beside || left;
         if gone {
             self.close();
         } else if !focused && self.had_focus {
@@ -514,7 +625,11 @@ impl App {
             let whole = std::mem::replace(ui, page);
             match self.page {
                 Page::Menu => self.menu(ui, sheet),
-                Page::Main => self.main(ui, sheet),
+                Page::Main => {
+                    self.main(ui, sheet);
+                    if notice::badge(ui, sheet, &self.updates) { self.page = Page::News }
+                }
+                Page::News => if !notice::page(ui, sheet, &self.updates, NAME, mark) { self.page = Page::Main },
             }
             *ui = whole;
             self.draw_toast(ui, sheet, false);
@@ -533,15 +648,23 @@ impl App {
         if !self.hushed { self.window.place(Some((size.x as i32, size.y as i32))) }
     }
 
+    /// 1, or less if the window would be bigger than what's free of its screen. The popup always fits.
+    fn zoom(&mut self, ctx: &egui::Context) -> f32 {
+        if self.panel.is_none() { self.fit = None; return 1.0 }
+        let scale = ctx.native_pixels_per_point().unwrap_or(1.0);
+        if let Some((zoom, _)) = self.fit.filter(|(_, at)| *at == scale) { return zoom }
+        let (wide, high) = self.room.or_else(|| self.window.room()).unwrap_or((i32::MAX, i32::MAX));
+        let zoom = (wide as f32 / (WINDOW.x * scale)).min(high as f32 / (WINDOW.y * scale)).clamp(0.3, 1.0);
+        self.fit = Some((zoom, scale));
+        zoom
+    }
+
     /// At the bottom of the popup, and beside the title of the big window.
     fn draw_toast(&mut self, ui: &egui::Ui, area: Rect, up: bool) {
-        let Some(toast) = &self.toast else { return };
-        let long = if toast.bad { 5.0 } else { 2.2 };
-        let gone = toast.since.elapsed().as_secs_f32();
-        if gone > long {
-            self.toast = None;
-            return;
-        }
+        if !self.open || self.unseen { return }
+        self.toast = self.toast.take().filter(|toast| !toast.is_over());
+        let Some(toast) = &mut self.toast else { return };
+        let (long, gone) = (toast.long(), toast.since.get_or_insert_with(Instant::now).elapsed().as_secs_f32());
         ui.ctx().request_repaint_after(Duration::from_secs_f32((long - 0.2 - gone).max(0.016)));
         let there = if motion::calm() { 1.0 } else { motion::ease(gone / 0.14).min((long - gone) / 0.2).clamp(0.0, 1.0) };
         let mut painter = ui.painter().clone();
@@ -571,12 +694,15 @@ impl App {
 
     fn put_away(&mut self) {
         (self.had_focus, self.open) = (false, false);
+        self.first.film = None;
+        self.updates.seen();
         self.machine.rest();
     }
 
     fn open_window(&mut self, section: window::Section, view: window::View) {
         self.panel = Some(window::Panel::at(section, view));
-        (self.page, self.open, self.toast) = (Page::Main, true, None);
+        (self.page, self.open) = (Page::Main, true);
+        self.clear_toast();
         self.arrive();
         self.window.spread();
         self.size = Vec2::ZERO;
@@ -598,9 +724,10 @@ impl App {
         self.along = platform::starts_with_windows();
     }
 
+    /// What mustn't be left halfway comes to its end first.
     fn quit(&mut self) {
-        self.window.hide();
-        platform::leave()
+        self.close();
+        ending::leave();
     }
 }
 
@@ -608,7 +735,10 @@ impl eframe::App for App {
     /// Also runs while the popup is hidden, and then nothing is drawn that could say no to being closed.
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.answer_close(ctx);
+        // A new version is taking over, and whatever comes in is for that one.
+        if platform::is_aside() { return }
         self.take_events();
+        notice::tend(&self.updates, NAME, self.is_free());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) { self.draw(ui) }
@@ -644,12 +774,23 @@ fn notches(ctx: &egui::Context) -> f32 {
     })
 }
 
-/// A list that may be longer than its room. The wheel moves it over `area`. Gives back how far down it is.
+/// A list that may be longer than its room. The wheel moves it over `area`, and so does the keyboard, to what it's on. Gives back how
+/// far down it is.
 fn roll(ui: &egui::Ui, id: Id, scroll: &mut f32, area: Rect, all: f32, step: f32) -> f32 {
     let more = (all - area.height()).max(0.0);
+    let (seen, on) = (id.with("on"), ui.memory(|m| m.focused()));
+    let (was_on, was_at) = ui.data(|d| d.get_temp::<(Option<Id>, f32)>(seen)).unwrap_or_default();
+    // What's cut off at an edge is in the list, and all else isn't.
+    if on != was_on && let Some(rect) = on.and_then(|on| ui.ctx().read_response(on)).filter(|answer| answer.interact_rect != answer.rect).map(|answer| answer.rect) {
+        let (top, bottom) = (rect.top() - area.top() + was_at, rect.bottom() - area.top() + was_at);
+        // A little of the next one shows too.
+        *scroll = scroll.min(top - step / 4.0).max(bottom + step / 4.0 - area.height());
+    }
     if more > 0.0 && ui.rect_contains_pointer(area) { *scroll -= notches(ui.ctx()) * step }
     *scroll = scroll.clamp(0.0, more);
-    motion::follow(ui.ctx(), id, *scroll, motion::QUICK).min(more)
+    let at = motion::follow(ui.ctx(), id, *scroll, motion::QUICK).min(more);
+    ui.data_mut(|d| d.insert_temp(seen, (on, at)));
+    at
 }
 
 fn scroll_bar(painter: &Painter, area: Rect, all: f32, at: f32) {

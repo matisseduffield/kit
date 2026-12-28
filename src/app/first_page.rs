@@ -1,19 +1,24 @@
 //! The first time it's opened: which apps, and where copies go. The second is also for changing that later on.
 
 use super::*;
+use super::film::{self, Film};
 use super::window::{Section, View};
 use kit::backup::PLACE;
 
-const GAP: f32 = 12.0;
+const EDGE: f32 = 40.0;
+/// How wide the list of the apps is, beside the film of one of them.
+const LIST: f32 = 192.0;
 
 #[derive(Default)]
 pub struct Picking {
     /// The apps that aren't wanted.
     pub unwanted: HashSet<Tool>,
-    /// Whether what's got starts with Windows.
+    /// Whether what's got starts with Windows, and Kit along with it. Only on if it was asked.
     pub along: bool,
     pub offers: Option<Vec<Offer>>,
     pub place: Option<Place>,
+    /// Of the app that's looked at on the first page.
+    pub film: Option<Film>,
 }
 
 impl App {
@@ -23,46 +28,57 @@ impl App {
         let found = self.machine.look(&self.prefs.seen);
         let missing = self.machine.can_get() && found.len() < Tool::ALL.len();
         self.found = Some(found);
-        self.first.along = true;
+        self.first.along = missing;
         self.open_window(Section::Apps, if missing { View::Welcome } else { View::Where });
     }
 
     pub(super) fn welcome_page(&mut self, ui: &egui::Ui, all: Rect) {
         let ctx = ui.ctx().clone();
-        mark(ui.painter(), pos2(all.center().x, 62.0), 52.0);
-        write_mid(ui.painter(), pos2(all.center().x, 113.0), "Pick your apps", bold(24.0), 400.0, TEXT);
-        let area = Rect::from_min_max(pos2(all.left() + 56.0, 152.0), pos2(all.right() - 56.0, all.bottom()));
-        let (wide, high) = ((area.width() - 3.0 * GAP) / 4.0, 158.0);
+        mark(ui.painter(), pos2(all.left() + EDGE + 20.0, 72.0), 40.0);
+        write(ui.painter(), pos2(all.left() + EDGE + 54.0, 72.0), "Pick your apps", bold(24.0), 400.0, TEXT);
+        let area = Rect::from_min_max(pos2(all.left() + EDGE, 134.0), pos2(all.right() - EDGE, 458.0));
+        let (list, stage) = (area.with_max_x(area.left() + LIST), area.with_min_x(area.right() - area.height() * film::SHAPE));
+        let high = area.height() / Tool::ALL.len() as f32;
+        let now = self.first.film.as_ref().map_or(Tool::ALL[0], |film| film.tool);
+        let (mut pointed, mut on_it) = (None, None);
         for (n, tool) in Tool::ALL.into_iter().enumerate() {
-            let whole = Rect::from_min_size(area.min + vec2((n % 4) as f32 * (wide + GAP), (n / 4) as f32 * (high + GAP)), vec2(wide, high));
+            let whole = Rect::from_min_size(list.min + vec2(0.0, n as f32 * high), vec2(list.width(), high));
             let here = self.is_here(tool);
             let on = here || !self.first.unwanted.contains(&tool);
-            let answer = press(ui, whole, Id::unique(("pick", tool)), tool.name());
+            let answer = press(ui, whole, Id::unique(("pick", tool)), &format!("{}: {}", tool.name(), tool.does()));
+            if answer.hovered() { pointed = Some(tool) }
+            if answer.has_focus() { on_it = Some(tool) }
             let (there, lit) = (enter(self.entering, n + 1), motion::turn(&ctx, answer.id.with("lit"), on, motion::QUICK));
-            let rect = Rect::from_center_size(whole.center(), whole.size() * (0.94 + 0.06 * there));
             let mut painter = ui.painter().clone();
             painter.multiply_opacity(there);
             let mut inside = painter.clone();
-            inside.multiply_opacity(0.45 + 0.55 * lit);
-            blend(&inside, rect, 14.0, colours(tool));
-            if !here { glow(&painter, rect, 14.0, 14, near(&ctx, &answer)) }
-            focused(&painter, rect, 14.0, &answer);
-            logo(&inside, pos2(rect.center().x, rect.top() + 52.0), 50.0, tool);
-            write_mid(&inside, pos2(rect.center().x, rect.top() + 95.0), tool.name(), bold(14.5), wide - 20.0, TEXT);
-            write_mid(&inside, pos2(rect.center().x, rect.top() + 114.0), if here { "Already here" } else { tool.does() }, medium(12.5), wide - 20.0, white(184));
-            let corner = pos2(rect.right() - 20.0, rect.top() + 20.0);
+            inside.multiply_opacity(0.5 + 0.5 * lit);
+            let rect = whole.shrink2(vec2(0.0, 1.0));
+            glow(&painter, rect, 10.0, 22, motion::turn(&ctx, answer.id.with("shown"), tool == now, motion::QUICK));
+            focused(&painter, rect, 10.0, &answer);
+            logo(&inside, pos2(rect.left() + 21.0, rect.center().y), 28.0, tool);
+            write(&inside, pos2(rect.left() + 46.0, rect.center().y), tool.name(), bold(14.0), 100.0, TEXT);
+            let end = pos2(rect.right() - 20.0, rect.center().y);
             if here {
-                painter.circle_filled(corner, 9.0, GREEN);
-                draw(&painter, corner, Icon::Tick, 11.5, 2.5, Color32::WHITE);
+                painter.circle_filled(end, 9.0, GREEN);
+                draw(&painter, end, Icon::Tick, 11.5, 2.5, Color32::WHITE);
             } else {
-                tick(&ctx, &painter, corner, 19.0, answer.id, on);
+                tick(&ctx, &painter, end, 18.0, answer.id, on);
             }
             if answer.clicked() && !here {
                 if !self.first.unwanted.remove(&tool) { self.first.unwanted.insert(tool); }
                 self.sound(Sound::Tick);
             }
         }
-        let y = area.top() + 2.0 * high + GAP + 44.0;
+        // The one that's pointed at, or all of them one after the other.
+        let ended = self.first.film.get_or_insert_with(|| Film::new(&ctx, now, None)).show(ui.painter(), stage, 14.0);
+        let next = pointed.or(on_it).unwrap_or(if ended { Tool::ALL[(now as usize + 1) % Tool::ALL.len()] } else { now });
+        if next != now {
+            let before = self.first.film.take();
+            self.first.film = Some(Film::new(&ctx, next, before));
+            ctx.request_repaint();
+        }
+        let y = 523.0;
         let rect = Rect::from_min_size(pos2(area.left(), y - 17.0), vec2(190.0, 34.0));
         let answer = press(ui, rect, Id::unique("with windows"), "Start with Windows");
         focused(ui.painter(), rect.expand2(vec2(5.0, 0.0)), 9.0, &answer);
@@ -75,6 +91,7 @@ impl App {
             // They come while the next page is being looked at.
             wanted.into_iter().for_each(|tool| self.fetch(tool, Some(self.first.along)));
             self.turn_to(Section::Apps, View::Where);
+            self.first.film = None;
         }
     }
 
@@ -181,6 +198,8 @@ impl App {
     }
 
     fn after_first(&mut self, place: Option<Place>) {
+        // Whoever left that switch on wants copies after the next start too.
+        if !self.prefs.started && place.is_some() && self.first.along && !self.along { self.flip_along() }
         self.prefs.started = true;
         self.keep_prefs();
         let section = if place.is_some() || self.panel.as_ref().is_some_and(|panel| panel.section == Section::Backup) { Section::Backup } else { Section::Apps };

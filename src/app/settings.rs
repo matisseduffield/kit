@@ -159,6 +159,7 @@ impl App {
                 if (no || yes) && let Some(panel) = &mut self.panel { panel.sure = false }
                 if yes {
                     self.prefs.reset();
+                    self.updates.turn(false);
                     motion::settle(self.prefs.still);
                     self.say("Reset. The copies stay");
                 }

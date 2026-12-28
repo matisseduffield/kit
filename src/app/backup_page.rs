@@ -19,7 +19,9 @@ impl App {
         spot(painter, top.left_center() + vec2(42.0, 0.0), 50.0, said.kind);
         let left = pos2(top.left() + 82.0, top.center().y);
         write(painter, left - vec2(0.0, 10.5), &said.words, bold(17.0), 290.0, TEXT);
-        write(painter, left + vec2(0.0, 11.5), &said.below, medium(13.0), 290.0, white(184));
+        // It's safe now, but not for long.
+        let below = if said.since.is_some() && self.copies_by_itself() && !self.along { "Kit doesn’t start with Windows yet" } else { &said.below };
+        write(painter, left + vec2(0.0, 11.5), below, medium(13.0), 290.0, white(184));
         if let Some(gone) = motion::run(&ctx, cheered(), 0.75) { sparks(painter, top.left_center() + vec2(42.0, 0.0), gone / 0.75) }
         let mut end = top.right_center() - vec2(18.0, 0.0);
         let mut deed = |words: &str, kind: Kind, can: bool| {
@@ -33,7 +35,7 @@ impl App {
         } else if self.keeping.copying.is_some() {
             spinner(ui, end - vec2(12.0, 0.0), 24.0, TEXT);
         } else {
-            if deed("Copy now", Kind::Main, !self.kept().is_empty() && !self.keeping.going_back) { self.copy_all(true) }
+            if deed("Copy now", Kind::Main, !self.kept().is_empty() && self.keeping.going_back.is_none()) { self.copy_all(true) }
             if deed("Change", Kind::Quiet, true) { return self.turn_to(Section::Backup, View::Where) }
         }
 
@@ -77,7 +79,7 @@ impl App {
             } else if kept && trouble.is_some() {
                 painter.circle_filled(middle, 9.0, ORANGE);
                 painter.text(middle, egui::Align2::CENTER_CENTER, "!", bold(13.0), look::PANEL);
-            } else if kept && state.sure > 0 && self.prefs.place.is_some() {
+            } else if kept && self.sure(tool) > 0 && self.prefs.place.is_some() {
                 painter.circle_filled(middle, 9.0, GREEN);
                 draw(&painter, middle, Icon::Tick, 11.5, 2.5, Color32::WHITE);
             }
@@ -119,14 +121,14 @@ impl App {
         self.back_title(ui, room, tool.name());
         // It may have gone somewhere else just now.
         let Some(panel) = self.panel.as_ref().filter(|panel| panel.view == View::Copies(tool)) else { return };
-        // While something's copied nothing can go back, also if it was asked about already.
-        let free = self.keeping.copying.is_none() && !self.keeping.going_back;
+        // While something's copied, or the app is updated, nothing can go back, also if it was asked about already.
+        let free = self.keeping.copying.is_none() && self.keeping.going_back.is_none() && !self.is_changing(tool);
         let sure = panel.sure && free;
         let seen = self.keeping.copies.as_ref().filter(|(which, _)| *which == tool).map(|(_, all)| all.clone());
         let all = seen.clone().unwrap_or_default();
         let chosen = self.keeping.chosen.min(all.len().saturating_sub(1));
-        let state = self.prefs.states.get(&tool).cloned().unwrap_or_default();
-        let checked = if state.sure > 0 { format!("Checked {}", ago(state.sure, self.now())) } else { "Not copied yet".into() };
+        let sure_at = self.sure(tool);
+        let checked = if sure_at > 0 { format!("Checked {}", ago(sure_at, self.now())) } else { "Not copied yet".into() };
         let (words, below) = match (all.get(chosen), self.trouble(tool)) {
             (Some(copy), _) if sure => {
                 let more = match tool.lock() {
@@ -138,6 +140,7 @@ impl App {
             }
             (_, Some(why)) => (self.why(why), checked),
             _ if self.prefs.place.is_none() => (tool.does().into(), "Pick where copies go first".into()),
+            _ if self.keeping.away => (tool.does().into(), checked),
             _ if all.is_empty() => (tool.does().into(), if seen.is_some() { "Not copied yet".into() } else { String::new() }),
             _ => (copies(all.len()), checked),
         };
@@ -149,20 +152,24 @@ impl App {
         }
 
         let place = Rect::from_min_max(pos2(room.left(), top.bottom() + GAP), pos2(room.right(), WINDOW.y - EDGE));
-        if seen.is_none() || self.keeping.going_back {
+        if seen.is_none() || self.keeping.going_back.is_some() {
             card(ui.painter(), place);
             spinner(ui, place.center() - vec2(0.0, 12.0), 32.0, TEXT);
-            write_mid(ui.painter(), place.center() + vec2(0.0, 24.0), if self.keeping.going_back { "Putting it back" } else { "Looking" }, medium(13.0), 200.0, QUIET);
+            write_mid(ui.painter(), place.center() + vec2(0.0, 24.0), if self.keeping.going_back.is_some() { "Putting it back" } else { "Looking" }, medium(13.0), 200.0, QUIET);
             return;
         }
         if all.is_empty() {
             card(ui.painter(), place);
             badge(ui.painter(), place.center() - vec2(0.0, 40.0), Icon::Clock, GREY, 48.0);
-            write_mid(ui.painter(), place.center() + vec2(0.0, 6.0), if self.is_here(tool) { "No copies yet" } else { "Not on this PC" }, bold(15.0), 300.0, TEXT);
-            let words = if !self.is_here(tool) { "Get it" } else if self.prefs.place.is_none() { "Choose a place" } else if self.prefs.copies(tool) { "Copy now" } else { "Back it up" };
+            let away = self.keeping.away;
+            let title = if away { self.why(&Trouble::Away) } else if self.is_here(tool) { "No copies yet".into() } else { "Not on this PC".into() };
+            write_mid(ui.painter(), place.center() + vec2(0.0, 6.0), &title, bold(15.0), 300.0, TEXT);
+            let words = if away { "Look again" } else if !self.is_here(tool) { "Get it" } else if self.prefs.place.is_none() { "Choose a place" } else if self.prefs.copies(tool) { "Copy now" } else { "Back it up" };
             let wide = button_width(ui, words, false);
             if button(ui, Rect::from_center_size(place.center() + vec2(0.0, 42.0), vec2(wide, 34.0)), Id::unique("begin"), words, None, Kind::Main, free) {
-                if !self.is_here(tool) {
+                if away {
+                    self.see_copies(tool);
+                } else if !self.is_here(tool) {
                     self.turn_to(Section::Apps, View::All);
                     self.fetch(tool, Some(false));
                 } else if self.prefs.place.is_none() {
@@ -184,7 +191,8 @@ impl App {
         let mut wanted = None;
         for (n, copy) in all.iter().enumerate() {
             let rect = Rect::from_min_size(pos2(list.left() + 6.0, list.top() + 6.0 + n as f32 * ROW - at), vec2(list.width() - if long > list.height() { 20.0 } else { 12.0 }, ROW));
-            if !rect.intersects(list) { continue }
+            // One more at each end, for the keyboard to go on to.
+            if !rect.expand2(vec2(0.0, ROW)).intersects(list) { continue }
             let name = when_among(&all, n, now);
             let answer = press(&inside, rect, Id::unique(("copy", &copy.path)), &name);
             let there = enter(self.entering, n.saturating_sub((at / ROW) as usize) + 1);

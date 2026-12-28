@@ -13,14 +13,15 @@ const BREAK: f32 = 13.0;
 const MOST: usize = 4;
 
 #[derive(Clone, Copy)]
-enum Choice { Copy, Window, Settings, Along, Quit }
+enum Choice { Update, Copy, Window, Settings, Along, Quit }
 
 const CHOICES: [Option<Choice>; 6] = [Some(Choice::Copy), Some(Choice::Window), Some(Choice::Settings), None, Some(Choice::Along), Some(Choice::Quit)];
 
 impl App {
     pub(super) fn whole(&self) -> Vec2 {
         let inside = match self.page {
-            Page::Menu => CHOICES.iter().map(|choice| if choice.is_some() { OPTION } else { BREAK }).sum(),
+            Page::Menu => CHOICES.iter().map(|choice| if choice.is_some() { OPTION } else { BREAK }).sum::<f32>() + if notice::offer(&self.updates).is_some() { OPTION } else { 0.0 },
+            Page::News => notice::PAGE - 2.0 * MARGIN,
             Page::Main => HERO + GAP + self.new_rows().len().max(1) as f32 * ROW + GAP + ALL,
         };
         vec2(WIDTH, inside + 2.0 * MARGIN) + Vec2::splat(2.0 * ROOM)
@@ -91,7 +92,8 @@ impl App {
 
     pub(super) fn menu(&mut self, ui: &mut egui::Ui, sheet: Rect) {
         let mut top = sheet.top() + MARGIN;
-        for choice in CHOICES {
+        let offer = notice::offer(&self.updates);
+        for choice in offer.is_some().then_some(Some(Choice::Update)).into_iter().chain(CHOICES) {
             let Some(choice) = choice else {
                 let y = motion::near(ui.ctx(), top + BREAK / 2.0) + 0.5 / ui.ctx().pixels_per_point();
                 ui.painter().hline(sheet.left() + 18.0..=sheet.right() - 18.0, y, Stroke::new(1.0, white(20)));
@@ -101,6 +103,7 @@ impl App {
             let rect = Rect::from_min_size(pos2(sheet.left() + MARGIN, top), vec2(WIDTH - 2.0 * MARGIN, OPTION));
             top += OPTION;
             let (icon, colour, words, on) = match choice {
+                Choice::Update => (Icon::Down, BLUE, offer.as_deref().unwrap_or_default(), None),
                 Choice::Copy => (Icon::Shield, TEAL, "Copy now", None),
                 Choice::Window => (Icon::Apps, BLUE, "Open Kit", None),
                 Choice::Settings => (Icon::Sliders, GREY, "Settings", None),
@@ -115,10 +118,16 @@ impl App {
             if let Some(on) = on { toggle(ui, rect.right_center() - vec2(27.0, 0.0), answer.id, on) }
             if !answer.clicked() { continue }
             match choice {
+                Choice::Update => {
+                    self.updates.get();
+                    self.page = Page::News;
+                    platform::left_menu();
+                }
                 Choice::Copy if self.prefs.place.is_none() => self.open_window(Section::Backup, View::Where),
                 Choice::Copy => {
                     self.copy_all(true);
                     self.page = Page::Main;
+                    platform::left_menu();
                 }
                 Choice::Window => self.open_usual(),
                 Choice::Settings => self.open_window(Section::Settings, View::All),

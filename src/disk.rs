@@ -16,16 +16,22 @@ pub fn patiently<T>(mut action: impl FnMut() -> io::Result<T>) -> io::Result<T> 
     action()
 }
 
-/// What was written there. None if there's nothing, or nothing that makes sense: that's then put beside it, as the next save takes its place.
-pub fn load<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
-    let bytes = patiently(|| fs::read(path)).ok()?;
-    let read = serde_json::from_slice(&bytes).ok();
-    if read.is_none() && let Some(name) = path.file_name() {
-        let mut name = name.to_owned();
-        name.push(".broken");
-        let _ = fs::write(path.with_file_name(name), &bytes);
-    }
-    read
+/// What was written there, None if there's nothing. `InvalidData` is that it makes no sense: it's then put beside it, as the next save
+/// takes its place. After any other error it's still there, and mustn't be written over.
+pub fn load<T: serde::de::DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
+    let bytes = match patiently(|| fs::read(path)) {
+        Ok(bytes) => bytes,
+        Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(why) => return Err(why),
+    };
+    serde_json::from_slice(&bytes).map(Some).map_err(|why| {
+        if let Some(name) = path.file_name() {
+            let mut name = name.to_owned();
+            name.push(".broken");
+            let _ = fs::write(path.with_file_name(name), &bytes);
+        }
+        io::Error::new(io::ErrorKind::InvalidData, why)
+    })
 }
 
 /// Writes beside the target, flushes, checks, then swaps it in: a crash leaves the old file or the new one, never half of one.

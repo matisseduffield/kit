@@ -8,7 +8,7 @@
 - **Back up** what they keep, every hour, to Google Drive, OneDrive, another drive or any folder.
 - **Go back** to an older copy when something went wrong. How it is now is copied first.
 
-<p align="center"><img src="docs/moving.webp" width="100%" align="top" alt="Kit moving: two apps get updated, then the copies of all eight"><img src="docs/first.webp" width="100%" align="top" alt="Pick your apps: All of them, or just the ones you want"><img src="docs/apps.webp" width="100%" align="top" alt="Get and update: All eight in one list, each checked before it runs"><img src="docs/backup.webp" width="100%" align="top" alt="Backed up: Every hour, to Google Drive, OneDrive or any drive"><img src="docs/back.webp" width="100%" align="top" alt="Go back: To how an app was yesterday, or weeks ago"></p>
+<p align="center"><img src="docs/moving.webp" width="100%" align="top" alt="Kit moving: two apps get updated, then the copies of all eight"><img src="docs/first.webp" width="100%" align="top" alt="Pick your apps: See each one at work, then pick the ones you want"><img src="docs/apps.webp" width="100%" align="top" alt="Get and update: All eight in one list, each checked before it runs"><img src="docs/backup.webp" width="100%" align="top" alt="Backed up: Every hour, to Google Drive, OneDrive or any drive"><img src="docs/back.webp" width="100%" align="top" alt="Go back: To how an app was yesterday, or weeks ago"></p>
 
 > [!NOTE]
 > Copies of Stash and Swap open on any PC with their own master password. Copies of Clips, and of the keys to Snap's upload places, only open for you on the same PC. [More about copies](docs/notes.md#backup)

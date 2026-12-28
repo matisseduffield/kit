@@ -12,3 +12,4 @@ pub mod stamp;
 pub mod win;
 
 pub const NAME: &str = "Kit";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

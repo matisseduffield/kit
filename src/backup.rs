@@ -20,6 +20,10 @@ const MINE: &str = "this-pc";
 const WORD: &[u8] = b"Kit made these copies here";
 /// Always left free.
 const SPARE: u64 = 64 << 20;
+/// How many old copies go at a time. The clock may be wrong just now, and that mustn't clear them all.
+const AT_ONCE: usize = 2;
+/// A copy that's further ahead than this, in seconds, is from when the clock was wrong. Up to that it may be summer time, or a journey.
+const AHEAD: i64 = 86_400;
 
 /// Why something couldn't be copied.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -102,16 +106,21 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), Trouble> {
 // ------------------------------------------------------------ whose copies are where
 
 /// This PC's own folder in a place. None if there isn't one, or if Windows was set up anew: what's there then belongs to the old one.
+/// What it's called doesn't matter, as a PC can get another name, but those with its name come first.
 pub fn find_own(place: &Path, pc: &str, guard: &dyn Guard) -> Result<Option<PathBuf>, Trouble> {
-    let all = place.join(PLACE);
-    for name in names(pc) {
-        let folder = all.join(name);
-        if !folder.is_dir() { return Ok(None) }
-        // If it can't be read just now, that's no reason to start another one.
-        let mine = read(&folder.join(MINE)).map_err(|_| Trouble::Away)?;
-        if mine.is_some_and(|locked| guard.unlock(&locked).as_deref() == Some(WORD)) { return Ok(Some(folder)) }
+    if fs::read_dir(place.join(PLACE)).is_err_and(|why| why.kind() != io::ErrorKind::NotFound) { return Err(Trouble::Away) }
+    let names: Vec<String> = names(pc).collect();
+    let mut all = others(place, None);
+    all.sort_by_key(|(name, _)| names.iter().position(|own| own == name).unwrap_or(names.len()));
+    let mut unsure = false;
+    for (_, folder) in all {
+        match read(&folder.join(MINE)) {
+            Ok(mine) => if mine.is_some_and(|locked| guard.unlock(&locked).as_deref() == Some(WORD)) { return Ok(Some(folder)) },
+            // If it can't be read just now, that's no reason to start another one.
+            Err(_) => unsure = true,
+        }
     }
-    Ok(None)
+    if unsure { Err(Trouble::Away) } else { Ok(None) }
 }
 
 fn names(pc: &str) -> impl Iterator<Item = String> {
@@ -120,11 +129,12 @@ fn names(pc: &str) -> impl Iterator<Item = String> {
     (1..100).map(move |n| if n == 1 { clean.clone() } else { format!("{clean} {n}") })
 }
 
-/// The same, making one if there isn't.
-pub fn own(place: &Path, pc: &str, guard: &dyn Guard) -> Result<PathBuf, Trouble> {
+/// The same, making one if there isn't and `make` says so. Otherwise it's not the place that it was, such as another stick.
+pub fn own(place: &Path, pc: &str, guard: &dyn Guard, make: bool) -> Result<PathBuf, Trouble> {
     // A drive or a stick that was taken out, or a cloud folder whose program isn't running.
     if !place.is_dir() { return Err(Trouble::Away) }
     if let Some(folder) = find_own(place, pc, guard)? { return Ok(folder) }
+    if !make { return Err(Trouble::Away) }
     let locked = guard.lock(WORD).ok_or_else(|| Trouble::Failed("Windows couldn’t lock the key".into()))?;
     let folder = names(pc).map(|name| place.join(PLACE).join(name)).find(|folder| !folder.exists()).ok_or(Trouble::Away)?;
     write(&folder.join(MINE), &locked)?;
@@ -186,6 +196,11 @@ fn is_whole(copy: &Path, about: &About, shared: &HashMap<String, u64>) -> bool {
     about.files.iter().all(|part| fs::metadata(copy.join(&part.name)).is_ok_and(|file| file.len() == part.size)) && about.pool.iter().all(|part| shared.get(&part.name) == Some(&part.size))
 }
 
+/// Whether an app's own files in a copy are what they were, read as a whole. Before going back that has to be sure.
+fn is_right(copy: &Path, about: &About) -> bool {
+    about.files.iter().all(|part| read(&copy.join(&part.name)).ok().flatten().is_some_and(|bytes| sum(&bytes) == part.sum))
+}
+
 // ------------------------------------------------------------ copying
 
 /// After losing its power a PC can leave a file that's only noughts.
@@ -206,7 +221,8 @@ pub fn copy(app: App, from: &Path, home: &Path, now: i64, days: Option<u32>, fre
             read_now.push((*name, bytes));
         }
     }
-    let newest = stamps(home).into_iter().find_map(|(_, path)| Some((about(&path)?, path)));
+    let all = stamps(home);
+    let newest = all.iter().filter(|(at, _)| *at <= now + AHEAD).chain(&all).find_map(|(_, path)| Some((about(path)?, path)));
     let has = |name: &str| read_now.iter().any(|(own, _)| *own == name);
     if newest.as_ref().is_some_and(|(about, _)| about.files.iter().any(|part| part.name == files[0])) && !has(files[0]) && !before { return Err(Trouble::Gone) }
     if read_now.is_empty() { return Err(Trouble::Nothing) }
@@ -217,7 +233,7 @@ pub fn copy(app: App, from: &Path, home: &Path, now: i64, days: Option<u32>, fre
     let size = parts.iter().map(|part| part.size).chain(own.values().copied()).sum();
     if let Some((last, path)) = &newest {
         let same = last.files == parts && last.pool.len() == own.len() && last.pool.iter().all(|part| own.get(&part.name) == Some(&part.size));
-        if same && is_whole(path, last, &there) { return Ok(Done { new: false, copies: stamps(home).len(), size }) }
+        if same && is_whole(path, last, &there) && (!before || is_right(path, last)) { return Ok(Done { new: false, copies: stamps(home).len(), size }) }
     }
 
     clear_halves(home);
@@ -262,11 +278,11 @@ fn clear_halves(home: &Path) {
     }
 }
 
-/// Takes away the copies that can go, and then the pictures that belong to none of the others. One that's half gone never passes
+/// Takes away the oldest of the copies that can go, and then the pictures that belong to none of the others. One that's half gone never passes
 /// for a whole one.
 fn thin(app: App, home: &Path, now: i64, days: u32) {
     let all: Vec<i64> = stamps(home).iter().map(|(at, _)| *at).collect();
-    for name in too_many(&all, now, days).into_iter().map(stamp) {
+    for name in too_many(&all, now, days).into_iter().rev().take(AT_ONCE).map(stamp) {
         let going = home.join(format!("{name}{HALF}"));
         if fs::rename(home.join(name), &going).is_ok() { let _ = fs::remove_dir_all(&going); }
     }

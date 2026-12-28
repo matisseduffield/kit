@@ -1,8 +1,9 @@
 //! What's remembered between two starts.
 
-use crate::{apps::App, backup::Trouble, disk};
+use crate::{apps::App, backup::Trouble, disk, machine::Newer};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, path::{Path, PathBuf}};
+use serde_json::{Map, Value};
+use std::{collections::HashMap, io, path::{Path, PathBuf}};
 
 /// How often copies are made.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +37,8 @@ impl Place {
 pub struct State {
     /// When it was last made sure that the newest copy is up to date, in seconds since 1970.
     pub sure: u64,
+    /// When it first didn't work, if there was no copy yet.
+    pub since: u64,
     pub copies: usize,
     pub trouble: Option<Trouble>,
 }
@@ -64,6 +67,8 @@ pub struct Prefs {
     /// Looks for new versions once a day. The only thing that goes online by itself, so it's off until someone wants it.
     pub check: bool,
     pub checked: u64,
+    /// What was newest of each then.
+    pub newest: HashMap<App, Newer>,
 
     pub first: First,
     /// How loud its sounds are, in percent. 0 for none.
@@ -72,6 +77,10 @@ pub struct Prefs {
     pub still: bool,
     /// Where new apps go. None for the usual place.
     pub install: Option<PathBuf>,
+
+    /// There were some, and nothing of them could be read.
+    #[serde(skip)]
+    pub damaged: bool,
 }
 
 impl Default for Prefs {
@@ -79,14 +88,36 @@ impl Default for Prefs {
         Self {
             anchor: None, started: false, seen: HashMap::new(),
             place: None, often: Often::Hourly, days: 90, left_out: vec![], states: HashMap::new(), tell: true, told: false,
-            stays: vec![], check: false, checked: 0,
-            first: First::Apps, sounds: 0, advanced: false, still: false, install: None,
+            stays: vec![], check: false, checked: 0, newest: HashMap::new(),
+            first: First::Apps, sounds: 0, advanced: false, still: false, install: None, damaged: false,
         }
     }
 }
 
 impl Prefs {
-    pub fn load(path: &Path) -> Self { disk::load(path).unwrap_or_default() }
+    /// An error if they're there but can't be read just now. Those that make no sense are the usual ones.
+    pub fn load(path: &Path) -> io::Result<Self> {
+        match disk::load(path) {
+            Err(why) if why.kind() != io::ErrorKind::InvalidData => Err(why),
+            Err(_) => Ok(Self { damaged: true, ..Self::default() }),
+            Ok(read) => Ok(read.map(Self::understood).unwrap_or_default()),
+        }
+    }
+
+    /// What isn't known, such as from a newer version, is left out, and everything else counts.
+    fn understood(all: Map<String, Value>) -> Self {
+        let fits = |name: &str, value: Value| serde_json::from_value::<Self>(Value::Object([(name.to_owned(), value)].into_iter().collect())).is_ok();
+        let known = all.into_iter().filter_map(|(name, value)| {
+            if fits(&name, value.clone()) { return Some((name, value)) }
+            let some = match value {
+                Value::Array(all) => Value::Array(all.into_iter().filter(|one| fits(&name, vec![one.clone()].into())).collect()),
+                Value::Object(all) => Value::Object(all.into_iter().filter(|(key, one)| fits(&name, Value::Object([(key.clone(), one.clone())].into_iter().collect()))).collect()),
+                _ => return None,
+            };
+            fits(&name, some.clone()).then_some((name, some))
+        });
+        serde_json::from_value(Value::Object(known.collect())).unwrap_or_default()
+    }
 
     pub fn save(&self, path: &Path) -> Result<(), String> { disk::write(path, &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?) }
 
@@ -94,6 +125,6 @@ impl Prefs {
 
     /// The way it came. Where the apps and the copies are isn't a setting that anyone wants to lose.
     pub fn reset(&mut self) {
-        *self = Self { anchor: self.anchor, started: self.started, seen: std::mem::take(&mut self.seen), place: self.place.take(), states: std::mem::take(&mut self.states), stays: std::mem::take(&mut self.stays), checked: self.checked, ..Self::default() };
+        *self = Self { anchor: self.anchor, started: self.started, seen: std::mem::take(&mut self.seen), place: self.place.take(), states: std::mem::take(&mut self.states), stays: std::mem::take(&mut self.stays), checked: self.checked, newest: std::mem::take(&mut self.newest), ..Self::default() };
     }
 }

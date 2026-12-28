@@ -203,6 +203,13 @@ fn pictures() {
             screen.settle();
             screen.press("Swap");
             save("d1 welcome", &screen);
+            screen.point(screen.place("Scenes"));
+            screen.wait(0.7);
+            save("d1 pointed", &screen);
+            screen.wait(0.6);
+            screen.point(screen.place("Snap"));
+            screen.wait(1.0);
+            save("d1 snap", &screen);
             screen.pc.google.store(false, Relaxed);
             screen.app.turn_to(Section::Apps, View::Where);
             screen.settle();
@@ -221,6 +228,25 @@ fn pictures() {
             save("e2 advanced", &screen);
             screen.press("About");
             save("e3 about", &screen);
+            super::tests::found(&screen, renew::Stage::Found);
+            screen.wait(0.5);
+            save("e4 about new", &screen);
+        });
+        s.spawn(|| {
+            use renew::Stage;
+            let mut screen = kept(2.0, 9);
+            screen.open(false);
+            for (name, stage) in [("found", Stage::Found), ("getting", Stage::Getting(62)), ("done", Stage::Done)] {
+                super::tests::found(&screen, stage);
+                for page in [Page::Main, Page::News] {
+                    screen.app.page = page;
+                    screen.wait(0.5);
+                    save(&format!("g update {name} {page:?}"), &screen);
+                }
+            }
+            super::tests::found(&screen, Stage::Quiet);
+            screen.open(true);
+            save("g update menu", &screen);
         });
     });
     let tray = tray_picture();

@@ -6,6 +6,9 @@ use kit::stamp;
 /// Without a copy for this long, something's wrong.
 const LONG: u64 = 3 * DAY;
 
+/// After how many seconds a copy is due. A little less than what's said, as it's only looked at now and then.
+fn due(often: Often) -> u64 { if often == Often::Hourly { 50 * 60 } else { 23 * 3600 } }
+
 #[derive(Default)]
 pub struct Keeping {
     /// What's being copied right now.
@@ -14,8 +17,10 @@ pub struct Keeping {
     pub again: bool,
     /// The copies of one app.
     pub copies: Option<(Tool, Vec<Copy>)>,
+    /// Whether they couldn't be looked at, as the place isn't there.
+    pub away: bool,
     pub chosen: usize,
-    pub going_back: bool,
+    pub going_back: Option<Tool>,
 }
 
 /// What's said on top of the page and in the popup.
@@ -80,11 +85,25 @@ fn copy(machine: &dyn Machine, tool: Tool, own: &std::path::Path, now: u64, days
     backup::copy(tool, &machine.keeps(tool), &home_of(own, tool), wall(machine, now), days, machine.free(own), before)
 }
 
+/// Google's and Microsoft's own folder can turn up somewhere else, such as under another letter. If this PC's copies are in it, that's
+/// the place now.
+fn follow(machine: &dyn Machine, place: &Place, tell: &mpsc::Sender<News>) -> PathBuf {
+    let has = |path: &std::path::Path| backup::find_own(path, &machine.pc(), machine).is_ok_and(|own| own.is_some());
+    if matches!(place.kind, Spot::Google | Spot::OneDrive) && !has(&place.path) {
+        let other = machine.offers().into_iter().filter(|offer| offer.kind == place.kind).find_map(|offer| offer.path.filter(|path| has(path)));
+        if let Some(path) = other {
+            let _ = tell.send(News::Moved(place.path.clone(), path.clone()));
+            return path;
+        }
+    }
+    place.path.clone()
+}
+
 impl App {
     /// The apps that copies are made of.
     pub(super) fn kept(&self) -> Vec<Tool> { Tool::ALL.into_iter().filter(|tool| self.prefs.copies(*tool) && self.is_here(*tool)).collect() }
 
-    fn sure(&self, tool: Tool) -> u64 { self.prefs.states.get(&tool).map_or(0, |state| state.sure) }
+    pub(super) fn sure(&self, tool: Tool) -> u64 { self.prefs.states.get(&tool).map_or(0, |state| self.past(state.sure)) }
 
     /// What's wrong with the copies of an app. One that has nothing to copy yet is fine.
     pub(super) fn trouble(&self, tool: Tool) -> Option<&Trouble> { self.prefs.states.get(&tool)?.trouble.as_ref().filter(|trouble| **trouble != Trouble::Nothing) }
@@ -101,11 +120,24 @@ impl App {
             Trouble::Damaged => "Its file is damaged, the copies aren’t".into(),
             Trouble::Busy => "Its file was in use".into(),
             Trouble::Full => format!("{place} is full"),
-            Trouble::Failed(why) => why.clone(),
+            Trouble::Failed(why) => {
+                let is = |all: &[u32]| all.iter().any(|n| why.contains(&format!("(os error {n})")));
+                match () {
+                    _ if is(&[5, 19]) => "Windows doesn’t let Kit write there".into(),
+                    _ if is(&[2, 3]) => "That folder is gone".into(),
+                    _ if is(&[32, 33]) => "Something else has the copies open".into(),
+                    _ if is(&[21, 23, 1117, 1392]) => "That drive doesn’t work right".into(),
+                    _ => why.trim_start_matches("Couldn’t save: ").into(),
+                }
+            }
         }
     }
 
-    fn is_late(&self) -> bool { self.prefs.often != Often::ByHand && self.expected().into_iter().any(|tool| self.now().saturating_sub(self.sure(tool)) > LONG) }
+    /// Without a first copy yet, it counts from when that should have been made.
+    fn is_late(&self) -> bool {
+        let since = |tool: &Tool| self.prefs.states.get(tool).and_then(|state| if state.sure > 0 { Some(self.sure(*tool)) } else { Some(state.since).filter(|at| *at > 0) });
+        self.prefs.often != Often::ByHand && self.expected().iter().filter_map(since).any(|at| self.now().saturating_sub(at) > LONG)
+    }
 
     pub(super) fn summary(&self) -> Summary {
         let Some(place) = &self.prefs.place else {
@@ -139,13 +171,20 @@ impl App {
     pub(super) fn copy_if_due(&mut self) {
         if !self.copies_by_itself() { return }
         let hourly = self.prefs.often == Often::Hourly;
-        let (long, now) = (if hourly { 50 * 60 } else { 23 * 3600 }, self.now());
-        if self.found.is_none() {
-            // Nobody has opened it since it started. It's quick, and this is on its way anyway once an hour.
-            self.found = Some(self.machine.look(&self.prefs.seen));
-        }
+        let (long, now) = (due(self.prefs.often), self.now());
+        // One may have come since. It's quick, and this is on its way anyway once an hour.
+        let found = self.machine.look(&self.prefs.seen);
+        self.looked(found);
         let due: Vec<Tool> = self.kept().into_iter().filter(|tool| hourly || now.saturating_sub(self.sure(*tool)) >= long).collect();
         if due.iter().any(|tool| now.saturating_sub(self.sure(*tool)) >= long) { self.copy_these(due, false) }
+    }
+
+    /// In how many seconds the next copy is due. None if that's not known, or if it's just being tried.
+    pub(super) fn next_copy(&self) -> Option<u64> {
+        if !self.copies_by_itself() || self.keeping.copying.is_some() { return None }
+        // One that didn't work waits for the next hour.
+        let fine = |tool: &Tool| self.prefs.states.get(tool).is_none_or(|state| state.trouble.is_none());
+        self.kept().into_iter().filter(fine).map(|tool| (self.sure(tool) + due(self.prefs.often)).saturating_sub(self.now())).min()
     }
 
     pub(super) fn copy_all(&mut self, sure: bool) { self.copy_these(self.kept(), sure) }
@@ -153,16 +192,19 @@ impl App {
     /// `sure` if someone asked for it.
     pub(super) fn copy_these(&mut self, tools: Vec<Tool>, sure: bool) {
         let Some(place) = self.prefs.place.clone() else { return };
-        if self.keeping.copying.is_some() || self.keeping.going_back || tools.is_empty() { return }
+        if self.keeping.copying.is_some() || self.keeping.going_back.is_some() || tools.is_empty() { return }
         self.keeping.copying = Some(tools[0]);
         let (days, now) = (self.prefs.days, self.now());
         let (tell, ctx) = (self.tell.clone(), self.ctx.clone());
+        // By itself it only goes on where it began.
+        let make = sure || self.prefs.states.values().all(|state| state.copies == 0);
         self.aside(move |machine| {
-            let own = backup::own(&place.path, &machine.pc(), machine);
+            let path = follow(machine, &place, &tell);
+            let own = backup::own(&path, &machine.pc(), machine, make);
             for tool in tools {
                 let _ = tell.send(News::Copying(tool));
                 let end = own.clone().and_then(|own| copy(machine, tool, &own, now, Some(days), false));
-                let _ = tell.send(News::Copied(tool, place.path.clone(), end));
+                let _ = tell.send(News::Copied(tool, path.clone(), end));
                 ctx.request_repaint();
             }
             News::CopiedAll(sure)
@@ -174,7 +216,10 @@ impl App {
         let state = self.prefs.states.entry(tool).or_default();
         match end {
             Ok(done) => (state.sure, state.copies, state.trouble) = (now, done.copies, None),
-            Err(trouble) => state.trouble = Some(trouble),
+            Err(trouble) => {
+                if state.sure == 0 && (state.since == 0 || state.since > now) { state.since = now }
+                state.trouble = Some(trouble);
+            }
         }
     }
 
@@ -215,19 +260,25 @@ impl App {
     // ------------------------------------------------------------ the copies of one app
 
     pub(super) fn see_copies(&mut self, tool: Tool) {
-        let Some(place) = self.prefs.place.clone() else { return self.seen_copies(tool, vec![]) };
+        let Some(place) = self.prefs.place.clone() else { return self.seen_copies(tool, Some(vec![])) };
+        let copied = self.prefs.states.get(&tool).is_some_and(|state| state.copies > 0);
+        let tell = self.tell.clone();
         self.aside(move |machine| {
-            let own = backup::find_own(&place.path, &machine.pc(), machine).ok().flatten();
+            let path = follow(machine, &place, &tell);
+            let Ok(own) = backup::find_own(&path, &machine.pc(), machine) else { return News::Copies(tool, None) };
             let mut all = own.as_ref().map(|own| backup::copies(&home_of(own, tool), None)).unwrap_or_default();
-            for (name, folder) in backup::others(&place.path, own.as_deref()) { all.extend(backup::copies(&home_of(&folder, tool), Some(&name))) }
+            for (name, folder) in backup::others(&path, own.as_deref()) { all.extend(backup::copies(&home_of(&folder, tool), Some(&name))) }
             all.sort_by_key(|copy| std::cmp::Reverse(copy.at));
-            News::Copies(tool, all)
+            // Without this PC's folder it's not the place that it was.
+            News::Copies(tool, Some(all).filter(|all| path.is_dir() && (own.is_some() || !all.is_empty() || !copied)))
         });
     }
 
     /// Only for the one that's open: someone may have gone on to another.
-    pub(super) fn seen_copies(&mut self, tool: Tool, copies: Vec<Copy>) {
+    pub(super) fn seen_copies(&mut self, tool: Tool, copies: Option<Vec<Copy>>) {
         let Some(panel) = self.panel.as_mut().filter(|panel| panel.view == window::View::Copies(tool)) else { return };
+        self.keeping.away = copies.is_none();
+        let copies = copies.unwrap_or_default();
         // A new one comes on top, and the one that was chosen stays that.
         if let Some(path) = self.keeping.copies.as_ref().and_then(|(_, before)| before.get(self.keeping.chosen)).map(|copy| copy.path.clone()) {
             let place = copies.iter().position(|copy| copy.path == path);
@@ -240,15 +291,17 @@ impl App {
     /// Only after a yes. How it is now is copied first, and if that can't be done nothing changes.
     pub(super) fn go_back(&mut self, tool: Tool, copy_then: Copy) {
         let Some(place) = self.prefs.place.clone() else { return };
-        if self.keeping.going_back || self.keeping.copying.is_some() { return }
-        self.keeping.going_back = true;
+        if self.keeping.going_back.is_some() || self.keeping.copying.is_some() || self.is_changing(tool) { return }
+        self.keeping.going_back = Some(tool);
+        self.toast = None;
         let (exe, now) = (self.get(tool).map(|found| found.exe.clone()), self.now());
         self.aside(move |machine| {
             let end = (|| {
+                let _under_way = ending::under_way().ok_or("Kit is closing")?;
                 // First of all, as it may still have something to write down.
-                let was_running = exe.as_ref().map(|exe| machine.stop(tool, exe)).transpose()?.unwrap_or(false);
+                let was_running = machine.stop(tool, exe.as_deref())?;
                 let back = (|| {
-                    let safe = backup::own(&place.path, &machine.pc(), machine).and_then(|own| copy(machine, tool, &own, now, None, true));
+                    let safe = backup::own(&place.path, &machine.pc(), machine, true).and_then(|own| copy(machine, tool, &own, now, None, true));
                     match safe {
                         // There's nothing that could be lost.
                         Ok(_) | Err(Trouble::Nothing) => backup::put_back(tool, &copy_then, &machine.keeps(tool)),
@@ -257,7 +310,7 @@ impl App {
                         Err(_) => Err("How it is now couldn’t be copied, so nothing changed".into()),
                     }
                 })();
-                if let Some(exe) = exe.filter(|_| was_running) { machine.open(&exe, true)? }
+                if let Some(exe) = was_running { machine.open(&exe, true)? }
                 back
             })();
             News::WentBack(tool, end)
@@ -265,7 +318,7 @@ impl App {
     }
 
     pub(super) fn went_back(&mut self, tool: Tool, end: Result<Back, String>) {
-        self.keeping.going_back = false;
+        self.keeping.going_back = None;
         match end {
             Ok(back) => {
                 match back {

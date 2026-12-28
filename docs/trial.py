@@ -30,6 +30,7 @@ def release(version, program, comes=None):
 program = open(good, "rb").read()
 changed = bytearray(program)
 changed[len(changed) // 2] ^= 1
+release("0.0.1", program)
 release("0.4.0", program)
 release("0.4.1", program)
 release("0.4.2", open(dies, "rb").read())

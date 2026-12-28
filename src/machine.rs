@@ -2,6 +2,7 @@
 //! in a temporary folder, so that copying and putting back is the real thing there too.
 
 use crate::{apps::App, backup::Guard, prefs::Kind};
+use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed}}};
 
 /// An app that's on the PC.
@@ -23,7 +24,7 @@ pub struct Offer {
 }
 
 /// A newer version of an app.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Newer { pub version: String, pub says: String }
 
 /// What getting says of an app whose newest version came out before they were signed.
@@ -49,18 +50,19 @@ pub trait Machine: Guard + Send + Sync {
     fn page(&self, address: &str);
     /// Starts an app. If it's running already then its popup opens.
     fn open(&self, exe: &Path, quietly: bool) -> Result<(), String>;
-    /// Asks an app to stop, as its own menu does, and waits until it has. True if it was running.
-    fn stop(&self, app: App, exe: &Path) -> Result<bool, String>;
+    /// Asks an app to stop, as its own menu does, and waits until it has. Gives back the program that was running, if one was: that may
+    /// be another one than the one that's known, `exe`.
+    fn stop(&self, app: App, exe: Option<&Path>) -> Result<Option<PathBuf>, String>;
     fn set_along(&self, app: App, exe: &Path, on: bool) -> Result<(), String>;
     fn recycle(&self, path: &Path) -> Result<(), String>;
 
     /// Whether new versions can be found and put in place from here.
     fn can_get(&self) -> bool { false }
-    /// What's newest of each.
-    fn newest(&self) -> Result<HashMap<App, Newer>, String> { Err("Not yet".into()) }
-    /// Gets the newest version of an app, checks it, and puts it in this folder or in the place of the one that's there. A new app is
+    /// What's newest of each, and those that couldn't be asked about. An error if none could.
+    fn newest(&self) -> Result<(HashMap<App, Newer>, Vec<App>), String> { Err("Not yet".into()) }
+    /// Gets the newest version of an app, checks it, and puts it in the place of the one that's `there`, or else in this folder. A new app is
     /// started, and so is one that was running. If it doesn't start, the one from before is back. Gives back where it is.
-    fn get(&self, _: App, _: &Path, _: &Progress) -> Result<PathBuf, String> { Err("Not yet".into()) }
+    fn get(&self, _: App, _: Option<&Path>, _: &Path, _: &Progress) -> Result<PathBuf, String> { Err("Not yet".into()) }
     /// The usual folder for new apps.
     fn usual(&self) -> PathBuf;
 
@@ -90,9 +92,15 @@ pub struct MadeUp {
     pub running: Mutex<Vec<App>>,
     /// Those that can't be got yet.
     pub unsigned: Mutex<Vec<App>>,
+    /// Those that can't be asked about.
+    pub silent: Mutex<Vec<App>>,
     pub google: AtomicBool,
     /// Whether apps refuse to stop.
     pub stubborn: AtomicBool,
+    /// Whether they take a while to.
+    pub slow: AtomicBool,
+    /// Whether their programs can't be taken away.
+    pub fixed: AtomicBool,
     /// What was asked of it, in order.
     pub done: Mutex<Vec<String>>,
     pub picks: Mutex<Option<PathBuf>>,
@@ -104,7 +112,7 @@ impl Default for MadeUp {
         let home = std::env::temp_dir().join(format!("kit-made-up-{}-{}", std::process::id(), MANY.fetch_add(1, Relaxed)));
         let pc = Self {
             now: 1_798_468_012, who: Mutex::new("sam".into()), apps: Default::default(), newest: Default::default(), running: Mutex::new(App::ALL.into()),
-            google: true.into(), unsigned: Default::default(), stubborn: false.into(), done: Default::default(), picks: Default::default(), home,
+            google: true.into(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), home,
         };
         let _ = fs::remove_dir_all(&pc.home);
         for folder in ["My Drive", "OneDrive", "D"] { fs::create_dir_all(pc.home.join(folder)).expect("a temporary folder") }
@@ -144,7 +152,7 @@ impl MadeUp {
 
     fn note(&self, what: String) { self.done.lock().unwrap().push(what) }
 
-    fn name_of(&self, exe: &Path) -> String { exe.file_stem().unwrap_or_default().to_string_lossy().into_owned() }
+    fn name_of(&self, exe: &Path) -> String { exe.file_stem().unwrap_or_default().to_string_lossy().trim_end_matches(" (1)").to_owned() }
 }
 
 impl Guard for MadeUp {
@@ -179,13 +187,14 @@ impl Machine for MadeUp {
         Ok(())
     }
 
-    fn stop(&self, app: App, _: &Path) -> Result<bool, String> {
+    fn stop(&self, app: App, exe: Option<&Path>) -> Result<Option<PathBuf>, String> {
         if self.stubborn.load(Relaxed) { return Err(format!("Close {} first", app.name())) }
+        if self.slow.load(Relaxed) { std::thread::sleep(std::time::Duration::from_millis(500)) }
         let mut running = self.running.lock().unwrap();
         let was = running.contains(&app);
         running.retain(|other| *other != app);
         self.note(format!("stop {}", app.name()));
-        Ok(was)
+        Ok(was.then(|| exe.map_or_else(|| self.home.join(format!("{} (1).exe", app.name())), PathBuf::from)))
     }
 
     fn set_along(&self, app: App, _: &Path, on: bool) -> Result<(), String> {
@@ -195,21 +204,26 @@ impl Machine for MadeUp {
 
     fn recycle(&self, path: &Path) -> Result<(), String> {
         let name = self.name_of(path);
+        if self.fixed.load(Relaxed) { return Err("Windows wouldn’t move that".into()) }
         self.apps.lock().unwrap().retain(|app, _| app.name() != name);
         self.note(format!("recycle {name}"));
         fs::remove_file(path).map_err(|why| why.to_string())
     }
 
     fn can_get(&self) -> bool { true }
-    fn newest(&self) -> Result<HashMap<App, Newer>, String> { Ok(self.newest.lock().unwrap().clone()) }
+    fn newest(&self) -> Result<(HashMap<App, Newer>, Vec<App>), String> {
+        let silent = self.silent.lock().unwrap().clone();
+        Ok((self.newest.lock().unwrap().clone().into_iter().filter(|(app, _)| !silent.contains(app)).collect(), silent))
+    }
 
-    fn get(&self, app: App, folder: &Path, progress: &Progress) -> Result<PathBuf, String> {
+    fn get(&self, app: App, _: Option<&Path>, folder: &Path, progress: &Progress) -> Result<PathBuf, String> {
         if self.unsigned.lock().unwrap().contains(&app) { return Err(ELSEWHERE.into()) }
         progress.part.store(1000, Relaxed);
         let mut apps = self.apps.lock().unwrap();
         let exe = apps.get(&app).map_or_else(|| folder.join(app.name()).join(format!("{}.exe", app.name())), |found| found.exe.clone());
         fs::create_dir_all(exe.parent().ok_or("no folder")?).and_then(|()| fs::write(&exe, app.name())).map_err(|why| why.to_string())?;
-        let version = self.newest.lock().unwrap().get(&app).map_or("1.0.0".into(), |newer| newer.version.clone());
+        let known = self.newest.lock().unwrap().get(&app).map(|newer| newer.version.clone());
+        let version = known.or_else(|| Some(apps.get(&app)?.version.clone())).unwrap_or("1.0.0".into());
         let (along, new) = (apps.get(&app).is_some_and(|found| found.along), !apps.contains_key(&app));
         apps.insert(app, Found { exe: exe.clone(), version, along });
         self.note(format!("get {}", app.name()));

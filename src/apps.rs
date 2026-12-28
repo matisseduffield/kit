@@ -58,6 +58,20 @@ impl App {
         ][self as usize]
     }
 
+    /// It at work: a short film that starts over.
+    pub fn film(self) -> &'static [u8] {
+        match self {
+            Self::Stash => include_bytes!("../assets/clips/stash.webp"),
+            Self::Swap => include_bytes!("../assets/clips/swap.webp"),
+            Self::Charge => include_bytes!("../assets/clips/charge.webp"),
+            Self::Mixer => include_bytes!("../assets/clips/mixer.webp"),
+            Self::Clips => include_bytes!("../assets/clips/clips.webp"),
+            Self::Scenes => include_bytes!("../assets/clips/scenes.webp"),
+            Self::Tidy => include_bytes!("../assets/clips/tidy.webp"),
+            Self::Snap => include_bytes!("../assets/clips/snap.webp"),
+        }
+    }
+
     pub fn picture(self) -> &'static [u8] {
         match self {
             Self::Stash => include_bytes!("../assets/apps/stash.png"),

@@ -16,14 +16,15 @@ fn an_app_is_got_and_updated_and_comes_back_if_the_new_one_is_no_good() {
     let version = || pc.look(&HashMap::from([(app, folder.join("Charge").join("Charge.exe"))])).get(&app).map(|found| found.version.clone());
     let get = || {
         let progress = Progress::default();
-        pc.get(app, &folder, &progress)
+        pc.get(app, None, &folder, &progress)
     };
-    let stop = |exe: &PathBuf| pc.stop(app, exe);
+    let stop = |exe: &PathBuf| pc.stop(app, Some(exe)).map(|ran| ran.is_some());
     assert_eq!(version(), None, "it isn't there yet");
 
     // A first one: it's put there, and runs.
     out("0.4.0");
-    let newest = pc.newest().unwrap();
+    let (newest, silent) = pc.newest().unwrap();
+    assert!(silent.is_empty());
     assert_eq!((newest.len(), newest[&app].version.as_str(), newest[&app].says.as_str()), (1, "0.4.0", "Knows more mice, Quicker to open"));
     let exe = get().unwrap();
     assert_eq!(exe, folder.join("Charge").join("Charge.exe"));
@@ -49,6 +50,13 @@ fn an_app_is_got_and_updated_and_comes_back_if_the_new_one_is_no_good() {
         std::thread::sleep(Duration::from_secs(4));
     }
 
+    // An older one, as the newest was taken back. It isn't put there, however well it's signed.
+    out("0.0.1");
+    let when = || fs::metadata(&exe).unwrap().modified().unwrap();
+    let put = when();
+    assert_eq!(get().unwrap(), exe);
+    assert_eq!(when(), put);
+
     // One that isn't running is put there and left alone.
     assert_eq!(stop(&exe), Ok(true));
     out("0.4.1");
@@ -58,11 +66,18 @@ fn an_app_is_got_and_updated_and_comes_back_if_the_new_one_is_no_good() {
     // Nothing signed.
     out("0.0.0");
     assert_eq!(get().unwrap_err(), ELSEWHERE);
-    assert!(pc.newest().unwrap().is_empty());
+    assert!(pc.newest().unwrap().0.is_empty());
     let progress = Progress::default();
     progress.stop.store(true, Relaxed);
-    out("0.4.0");
-    assert_eq!(pc.get(app, &folder, &progress).unwrap_err(), "Stopped");
+    out("0.4.1");
+    assert_eq!(pc.get(app, None, &folder, &progress).unwrap_err(), "Stopped");
     pc.set_along(app, &exe, false).unwrap();
+
+    // One that nothing but Kit knows of is updated where it is, also if new ones go somewhere else.
+    out("0.4.1");
+    let elsewhere = folder.join("elsewhere");
+    assert_eq!(pc.get(app, Some(&exe), &elsewhere, &Progress::default()).unwrap(), exe);
+    assert!(!elsewhere.exists());
+    assert_eq!(stop(&exe), Ok(false), "it wasn't running");
     let _ = fs::remove_dir_all(&folder);
 }

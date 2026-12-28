@@ -17,6 +17,7 @@ pub struct Screen {
     pub paper: Paper,
     delay: Duration,
     folder: PathBuf,
+    scale: f32,
 }
 
 impl Screen {
@@ -24,7 +25,6 @@ impl Screen {
         static MANY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let folder = std::env::temp_dir().join(format!("kit-app-{}-{}", std::process::id(), MANY.fetch_add(1, Relaxed)));
         let ctx = egui::Context::default();
-        ctx.set_pixels_per_point(scale);
         look::style(&ctx);
         ctx.options_mut(|o| o.warn_on_id_clash = true);
         let (tell, events) = mpsc::channel();
@@ -32,8 +32,8 @@ impl Screen {
         let pc = Arc::new(MadeUp::default());
         let mut app = App::with(ctx.clone(), window, folder.clone(), pc.clone(), events);
         app.frozen = Some(pc.now);
-        app.prefs.started = true;
-        Self { ctx, app, pc, tell, time: 0.0, texts: Vec::new(), paper: Paper::default(), delay: Duration::MAX, folder }
+        (app.prefs.started, app.along) = (true, true);
+        Self { ctx, app, pc, tell, time: 0.0, texts: Vec::new(), paper: Paper::default(), delay: Duration::MAX, folder, scale }
     }
 
     pub fn open(&mut self, menu: bool) {
@@ -77,7 +77,8 @@ impl Screen {
     pub fn frame(&mut self, events: Vec<E>) {
         self.time += 1.0 / 60.0;
         let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size())), time: Some(self.time), events, focused: true, ..Default::default() };
-        input.viewports.entry(input.viewport_id).or_default().focused = Some(true);
+        let view = input.viewports.entry(input.viewport_id).or_default();
+        (view.focused, view.native_pixels_per_point) = (Some(true), Some(self.scale));
         self.app.take_events();
         let out = self.ctx.clone().run_ui(input, |ui| self.app.draw(ui));
         self.delay = out.viewport_output.values().map(|v| v.repaint_delay).min().unwrap_or(Duration::MAX);
@@ -145,7 +146,7 @@ impl Drop for Screen {
 pub fn kept(scale: f32, many: u32) -> Screen {
     let mut screen = Screen::new(scale);
     let place = Place { kind: Spot::Google, path: screen.pc.google() };
-    let own = backup::own(&place.path, "DESKTOP", &*screen.pc).unwrap();
+    let own = backup::own(&place.path, "DESKTOP", &*screen.pc, true).unwrap();
     // The last of them was twenty minutes ago, and before that about one a day.
     let at = |n: u32| screen.pc.now as i64 - 1200 - [0, 66_000, 160_000, 243_000, 331_000, 420_000][n.min(5) as usize] - i64::from(n.saturating_sub(5)) * 91_300;
     for tool in Tool::ALL {
@@ -153,7 +154,7 @@ pub fn kept(scale: f32, many: u32) -> Screen {
             screen.pc.change(tool, many - n);
             backup::copy(tool, &screen.pc.keeps(tool), &home_of(&own, tool), at(n), None, None, false).unwrap();
         }
-        screen.app.prefs.states.insert(tool, kit::prefs::State { sure: screen.pc.now - 1200, copies: many as usize, trouble: None });
+        screen.app.prefs.states.insert(tool, kit::prefs::State { sure: screen.pc.now - 1200, copies: many as usize, ..Default::default() });
     }
     screen.app.prefs.place = Some(place);
     screen
@@ -189,9 +190,116 @@ fn the_popup_says_what_matters() {
 
 #[test]
 fn nothing_moves_once_it_has_settled() {
-    for screen in [popup(), window(Section::Apps, View::All), window(Section::Backup, View::All), window(Section::Settings, View::All), window(Section::About, View::All), window(Section::Apps, View::One(Tool::Snap)), window(Section::Backup, View::Copies(Tool::Clips)), window(Section::Backup, View::Where), window(Section::Apps, View::Welcome)] {
+    for screen in [popup(), window(Section::Apps, View::All), window(Section::Backup, View::All), window(Section::Settings, View::All), window(Section::About, View::All), window(Section::Apps, View::One(Tool::Snap)), window(Section::Backup, View::Copies(Tool::Clips)), window(Section::Backup, View::Where)] {
         assert!(screen.delay > Duration::from_secs(60), "{:?} {:?}", screen.delay, screen.words());
     }
+}
+
+fn film(screen: &Screen) -> Tool { screen.app.first.film.as_ref().unwrap().tool }
+
+#[test]
+fn the_first_page_plays_the_app_thats_pointed_at() {
+    let mut screen = window(Section::Apps, View::Welcome);
+    assert!(film(&screen) == Tool::Stash && screen.delay < Duration::from_millis(900));
+    screen.point(screen.place("Scenes"));
+    assert!(film(&screen) == Tool::Scenes);
+    // It starts over for as long as it's pointed at. Without that, the next one follows.
+    screen.wait(12.0);
+    assert!(film(&screen) == Tool::Scenes);
+    screen.point(pos2(600.0, 100.0));
+    screen.wait(9.0);
+    assert!(film(&screen) == Tool::Tidy);
+    screen.app.close();
+    assert!(screen.app.first.film.is_none());
+}
+
+#[test]
+fn the_film_follows_the_pointer_also_with_the_keyboard_elsewhere() {
+    let mut screen = window(Section::Apps, View::Welcome);
+    for _ in 0..8 { screen.key(Key::Tab); }
+    assert!(film(&screen) != Tool::Swap && film(&screen) != Tool::Stash);
+    screen.point(screen.place("Swap"));
+    assert!(film(&screen) == Tool::Swap);
+}
+
+#[test]
+fn a_film_stands_still_where_nothing_should_move() {
+    let mut screen = Screen::new(1.0);
+    screen.app.prefs.still = true;
+    screen.window(Section::Apps, View::Welcome);
+    screen.wait(12.0);
+    assert!(film(&screen) == Tool::Stash && screen.delay > Duration::from_secs(60), "{:?}", screen.delay);
+}
+
+#[test]
+fn every_app_has_a_film() {
+    use image::AnimationDecoder;
+    for tool in Tool::ALL {
+        let frames = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(tool.film())).unwrap().into_frames().collect_frames().unwrap();
+        let long: f64 = frames.iter().map(|frame| { let (parts, of) = frame.delay().numer_denom_ms(); f64::from(parts) / f64::from(of) / 1000.0 }).sum();
+        assert!(frames.len() > 60 && (6.0..17.0).contains(&long) && frames[0].buffer().dimensions() == (760, 432), "{tool:?} {} {long}", frames.len());
+    }
+}
+
+#[test]
+fn another_stick_in_the_same_place_gets_nothing_by_itself() {
+    let mut screen = kept(1.0, 2);
+    let d = screen.pc.home.join("D");
+    screen.open(false);
+    screen.app.move_to(Place { kind: Spot::Drive('D'), path: d.clone() });
+    screen.settle();
+    assert!(d.join(backup::PLACE).join("DESKTOP/Stash").is_dir());
+    fs::rename(&d, screen.pc.home.join("in a drawer")).unwrap();
+    fs::create_dir_all(d.join("Someone's pictures")).unwrap();
+    screen.app.frozen = Some(screen.pc.now + 3600);
+    screen.app.copy_if_due();
+    screen.settle();
+    assert!(!d.join(backup::PLACE).exists() && screen.has("D: isn’t there"), "{:?}", screen.words());
+    // Unless someone wants that.
+    screen.app.copy_all(true);
+    screen.settle();
+    assert!(d.join(backup::PLACE).join("DESKTOP/Stash").is_dir() && screen.has("Everything is safe"));
+}
+
+#[test]
+fn google_drive_under_another_letter_is_still_the_place() {
+    let mut screen = kept(1.0, 2);
+    // Its drive was here the last time.
+    screen.app.prefs.place = Some(Place { kind: Spot::Google, path: screen.pc.home.join("G/My Drive") });
+    screen.window(Section::Backup, View::Copies(Tool::Stash));
+    assert!(screen.has("2 copies"), "{:?}", screen.words());
+    screen.app.prefs.place = Some(Place { kind: Spot::Google, path: screen.pc.home.join("G/My Drive") });
+    screen.app.frozen = Some(screen.pc.now + 3600);
+    screen.app.copy_if_due();
+    screen.settle();
+    assert_eq!(screen.app.prefs.place.as_ref().unwrap().path, screen.pc.google());
+    assert!(screen.app.prefs.states[&Tool::Stash] == kit::prefs::State { sure: screen.pc.now + 3600, copies: 2, ..Default::default() });
+    // A place where nothing of this PC's is yet isn't taken without asking.
+    fs::remove_dir_all(screen.pc.google().join(backup::PLACE)).unwrap();
+    screen.app.prefs.place = Some(Place { kind: Spot::Google, path: screen.pc.home.join("G/My Drive") });
+    screen.app.copy_all(true);
+    screen.settle();
+    assert!(!screen.pc.google().join(backup::PLACE).exists() && screen.app.prefs.place.as_ref().unwrap().path != screen.pc.google());
+}
+
+#[test]
+fn a_place_thats_away_doesnt_mean_that_there_are_no_copies() {
+    let mut screen = kept(1.0, 3);
+    fs::rename(screen.pc.google(), screen.pc.home.join("gone")).unwrap();
+    screen.window(Section::Backup, View::Copies(Tool::Stash));
+    assert!(!screen.has("No copies yet") && !screen.has("Not copied yet") && screen.has("Google Drive isn’t there"), "{:?}", screen.words());
+    fs::rename(screen.pc.home.join("gone"), screen.pc.google()).unwrap();
+    screen.press("Look again");
+    assert!(screen.has("3 copies"));
+}
+
+#[test]
+fn a_reason_from_windows_is_said_in_a_few_words() {
+    let screen = Screen::new(1.0);
+    let why = |words: &str| screen.app.why(&Trouble::Failed(words.into()));
+    assert_eq!(why("Couldn’t save: Access is denied. (os error 5)"), "Windows doesn’t let Kit write there");
+    assert_eq!(why("Couldn’t save: The system cannot find the path specified. (os error 3)"), "That folder is gone");
+    assert_eq!(why("Couldn’t save: Odd (os error 55)"), "Odd (os error 55)");
 }
 
 #[test]
@@ -231,6 +339,32 @@ fn the_first_time_goes_from_the_apps_to_the_place() {
     screen.app.close();
     screen.open(false);
     assert!(screen.has("Keep them safe"), "it doesn't start over");
+}
+
+#[test]
+fn kit_starts_with_windows_too_if_thats_what_was_picked() {
+    for (wanted, place) in [(true, true), (false, true), (true, false)] {
+        let mut screen = Screen::new(1.0);
+        screen.pc.apps.lock().unwrap().remove(&Tool::Swap);
+        (screen.app.prefs.started, screen.app.welcome, screen.app.along) = (false, true, false);
+        screen.open(false);
+        screen.settle();
+        if !wanted { screen.press("Start with Windows") }
+        screen.press("Get 1 app");
+        screen.press(if place { "Use Google Drive" } else { "Not now" });
+        assert_eq!(screen.app.along, wanted && place);
+        if place { assert_eq!(screen.has("Kit doesn’t start with Windows yet"), !wanted, "{:?}", screen.words()) }
+    }
+    // With all of them there nobody was asked, so it's said.
+    let mut screen = Screen::new(1.0);
+    (screen.app.prefs.started, screen.app.welcome, screen.app.along) = (false, true, false);
+    screen.open(false);
+    screen.settle();
+    screen.press("Use Google Drive");
+    assert!(!screen.app.along && screen.has("Everything is safe") && screen.has("Kit doesn’t start with Windows yet"));
+    screen.app.prefs.often = Often::ByHand;
+    screen.settle();
+    assert!(!screen.has("Kit doesn’t start with Windows yet"));
 }
 
 #[test]
@@ -292,6 +426,71 @@ fn a_new_version_is_only_got_when_its_asked_for() {
     assert!(!screen.has("Update") && screen.has("0.4.0") && screen.has("0.3.3"));
     screen.press("Check for updates");
     assert!(screen.has("Everything is up to date"));
+}
+
+#[test]
+fn what_couldnt_be_checked_is_said_and_not_forgotten() {
+    let mut screen = window(Section::Apps, View::All);
+    screen.press("Check for updates");
+    let checked = screen.app.prefs.checked;
+    screen.app.frozen = Some(screen.pc.now + 100);
+    *screen.pc.silent.lock().unwrap() = vec![Tool::Charge, Tool::Mixer];
+    screen.app.check(true);
+    screen.settle();
+    assert!(screen.has("2 apps couldn’t be checked") && screen.has("Update all"), "{:?}", screen.words());
+    assert_eq!((screen.app.updates(), screen.app.prefs.checked), (vec![Tool::Charge, Tool::Snap], checked));
+}
+
+#[test]
+fn a_new_version_that_was_taken_back_isnt_offered_for_ever() {
+    let mut screen = window(Section::Apps, View::All);
+    screen.press("Check for updates");
+    let _ = screen.pc.newest.lock().unwrap().remove(&Tool::Charge);
+    screen.app.fetch(Tool::Charge, None);
+    screen.settle();
+    assert_eq!(screen.app.updates(), [Tool::Snap]);
+}
+
+#[test]
+fn a_new_version_is_still_known_after_a_restart() {
+    let mut screen = popup();
+    screen.app.check(false);
+    screen.settle();
+    let window = Window::of(&eframe::CreationContext::_new_kittest(screen.ctx.clone()));
+    let mut again = App::with(screen.ctx.clone(), window, screen.app.folder.clone(), screen.pc.clone(), mpsc::channel().1);
+    again.looked(screen.pc.look(&HashMap::new()));
+    assert_eq!(again.updates(), [Tool::Charge, Tool::Snap]);
+    // And nothing's offered that was got since.
+    screen.app.fetch_all();
+    screen.settle();
+    assert!(Prefs::load(&screen.app.folder.join("settings.json")).unwrap().newest.is_empty());
+}
+
+#[test]
+fn a_failure_isnt_covered_by_the_next_one_that_works() {
+    let mut screen = window(Section::Apps, View::All);
+    for tool in [Tool::Charge, Tool::Snap] { screen.app.getting.insert(tool, Default::default()); }
+    screen.app.tell.send(News::Got(Tool::Charge, Err("It didn’t start".into()))).unwrap();
+    screen.app.tell.send(News::Got(Tool::Snap, Ok(PathBuf::new()))).unwrap();
+    screen.settle();
+    assert!(screen.has("Charge: It didn’t start"), "{:?}", screen.words());
+}
+
+#[test]
+fn a_failure_is_said_also_if_the_window_was_closed_meanwhile() {
+    let mut screen = window(Section::Backup, View::Copies(Tool::Swap));
+    screen.pc.stubborn.store(true, Relaxed);
+    let copy = screen.app.keeping.copies.as_ref().unwrap().1[0].clone();
+    screen.app.go_back(Tool::Swap, copy);
+    screen.app.close();
+    while screen.app.busy.load(Relaxed) > 0 { std::thread::sleep(Duration::from_millis(1)); }
+    screen.app.take_events();
+    screen.open(false);
+    assert!(screen.has("Close Swap first"), "{:?}", screen.words());
+    // Once is enough.
+    screen.app.close();
+    screen.open(false);
+    assert!(!screen.has("Close Swap first"));
 }
 
 #[test]
@@ -357,6 +556,16 @@ fn the_page_of_an_app_does_what_it_says() {
 }
 
 #[test]
+fn an_app_that_cant_be_removed_is_as_it_was() {
+    let mut screen = window(Section::Apps, View::One(Tool::Scenes));
+    screen.pc.fixed.store(true, Relaxed);
+    screen.press("Remove");
+    screen.press("Remove");
+    assert!(screen.has("Windows wouldn’t move that") && screen.pc.apps.lock().unwrap()[&Tool::Scenes].along);
+    assert_eq!(done(&screen), ["stop Scenes", "start Scenes"]);
+}
+
+#[test]
 fn going_back_asks_keeps_what_was_there_and_starts_the_app_again() {
     let mut screen = window(Section::Backup, View::All);
     screen.pc.change(Tool::Stash, 9);
@@ -380,6 +589,32 @@ fn going_back_asks_keeps_what_was_there_and_starts_the_app_again() {
     assert_eq!(fs::read(copies[0].path.join("vault.dat")).unwrap(), now);
 }
 
+/// Quitting ends the whole program, so this one runs in a program of its own.
+#[test]
+fn quitting_waits_until_an_app_is_back() {
+    const INSIDE: &str = "KIT_TEST_OF_QUITTING";
+    if std::env::var_os(INSIDE).is_some() {
+        let mut screen = window(Section::Backup, View::Copies(Tool::Mixer));
+        screen.pc.slow.store(true, Relaxed);
+        let old = screen.app.keeping.copies.as_ref().unwrap().1[2].clone();
+        screen.app.go_back(Tool::Mixer, old);
+        // By now it has asked the app to stop.
+        std::thread::sleep(Duration::from_millis(200));
+        screen.app.quit();
+        std::thread::sleep(Duration::from_secs(20));
+        panic!("it never stopped");
+    }
+    let folder = std::env::temp_dir().join(format!("kit-quitting-{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+    let mut inside = std::process::Command::new(std::env::current_exe().unwrap());
+    for name in ["TMPDIR", "TMP", "TEMP"] { inside.env(name, &folder); }
+    assert!(inside.env(INSIDE, "1").args(["--exact", "app::tests::quitting_waits_until_an_app_is_back"]).output().unwrap().status.success());
+    let pc = fs::read_dir(&folder).unwrap().flatten().find(|entry| entry.file_name().to_string_lossy().starts_with("kit-made-up")).unwrap().path();
+    let now = fs::read_to_string(pc.join("Roaming/Mixer/mixer.json")).unwrap();
+    let _ = fs::remove_dir_all(&folder);
+    assert!(now.ends_with("\"up\":1}"), "it was left halfway");
+}
+
 #[test]
 fn an_app_that_wont_stop_is_left_as_it_is() {
     let mut screen = window(Section::Backup, View::Copies(Tool::Swap));
@@ -390,6 +625,77 @@ fn an_app_that_wont_stop_is_left_as_it_is() {
     screen.press("Go back");
     assert!(screen.has("Close Swap first"));
     assert_eq!(file(&screen, Tool::Swap, "accounts.dat"), now);
+}
+
+#[test]
+fn an_app_thats_running_unknown_to_kit_is_stopped_too() {
+    let mut screen = kept(1.0, 3);
+    screen.pc.apps.lock().unwrap().remove(&Tool::Stash);
+    screen.window(Section::Backup, View::Copies(Tool::Stash));
+    screen.pc.stubborn.store(true, Relaxed);
+    screen.pc.change(Tool::Stash, 9);
+    let now = file(&screen, Tool::Stash, "vault.dat");
+    screen.press("Go back");
+    screen.press("Go back");
+    assert!(screen.has("Close Stash first") && file(&screen, Tool::Stash, "vault.dat") == now, "{:?}", screen.words());
+    screen.pc.stubborn.store(false, Relaxed);
+    screen.press("Go back");
+    screen.press("Go back");
+    assert!(screen.has("It’s back") && file(&screen, Tool::Stash, "vault.dat") != now);
+    assert_eq!(done(&screen), ["stop Stash", "start Stash"]);
+}
+
+#[test]
+fn one_thing_at_a_time_is_done_to_an_app() {
+    let mut screen = window(Section::Backup, View::Copies(Tool::Stash));
+    let old = screen.app.keeping.copies.as_ref().unwrap().1[1].clone();
+    // It's being updated.
+    screen.app.getting.insert(Tool::Stash, Default::default());
+    screen.press("Go back");
+    screen.app.go_back(Tool::Stash, old.clone());
+    screen.app.remove(Tool::Stash);
+    screen.settle();
+    assert!(done(&screen).is_empty(), "{:?}", done(&screen));
+    screen.app.getting.clear();
+    // It's going back.
+    screen.pc.slow.store(true, Relaxed);
+    screen.app.go_back(Tool::Stash, old.clone());
+    screen.app.fetch(Tool::Stash, None);
+    screen.app.remove(Tool::Stash);
+    screen.app.start(Tool::Stash);
+    assert!(screen.app.panel.is_some());
+    screen.settle();
+    assert_eq!(done(&screen), ["stop Stash", "start Stash"]);
+    // It's being removed.
+    screen.app.remove(Tool::Stash);
+    screen.app.fetch(Tool::Stash, None);
+    screen.app.go_back(Tool::Stash, old);
+    screen.settle();
+    assert_eq!(done(&screen)[2..], ["stop Stash", "recycle Stash"]);
+}
+
+#[test]
+fn every_copy_can_be_reached_with_the_keyboard() {
+    let mut screen = kept(1.0, 20);
+    screen.window(Section::Backup, View::Copies(Tool::Mixer));
+    let last = Id::unique(("copy", &screen.app.keeping.copies.as_ref().unwrap().1[19].path));
+    let there = |screen: &Screen| screen.ctx.memory(|m| m.has_focus(last));
+    for _ in 0..40 { if !there(&screen) { screen.key(Key::Tab) } }
+    assert!(there(&screen));
+    screen.key(Key::Enter);
+    assert_eq!(screen.app.keeping.chosen, 19);
+    let place = screen.ctx.read_response(last).unwrap().rect;
+    assert!(place.bottom() <= WINDOW.y - 24.0, "it's in view: {place:?}");
+    // Nor is anything pressed on the page with the settings that can't be seen.
+    screen.app.prefs.advanced = true;
+    screen.window(Section::Settings, View::All);
+    screen.app.panel.as_mut().unwrap().scroll = 0.0;
+    screen.settle();
+    for _ in 0..40 {
+        screen.key(Key::Tab);
+        let Some(on) = screen.ctx.memory(|m| m.focused()).and_then(|id| screen.ctx.read_response(id)) else { continue };
+        assert!(on.rect.top() >= 0.0 && on.rect.bottom() <= WINDOW.y, "{:?}", on.rect);
+    }
 }
 
 #[test]
@@ -427,6 +733,59 @@ fn it_says_what_is_wrong_and_once_that_copying_stopped() {
 }
 
 #[test]
+fn a_clock_that_was_ahead_for_a_moment_stops_no_copies() {
+    let mut screen = popup();
+    let now = screen.pc.now;
+    screen.app.frozen = Some(now + 365 * DAY);
+    screen.app.copy_if_due();
+    screen.settle();
+    // It's right again.
+    screen.app.frozen = Some(now + 3600);
+    screen.settle();
+    assert!(!screen.has("Everything is safe"), "nobody knows that by now");
+    screen.app.copy_if_due();
+    screen.settle();
+    assert_eq!(screen.app.prefs.states[&Tool::Mixer].sure, now + 3600, "{:?}", screen.words());
+    screen.app.prefs.check = true;
+    screen.app.prefs.checked = now + 365 * DAY;
+    screen.tell.send(Event::Due).unwrap();
+    screen.settle();
+    assert_eq!(screen.app.prefs.checked, now + 3600);
+}
+
+#[test]
+fn an_app_that_comes_later_is_copied_without_opening_the_popup() {
+    let mut screen = kept(1.0, 2);
+    let snap = screen.pc.apps.lock().unwrap().remove(&Tool::Snap).unwrap();
+    screen.app.prefs.states.remove(&Tool::Snap);
+    screen.app.copy_if_due();
+    screen.pc.apps.lock().unwrap().insert(Tool::Snap, snap);
+    screen.app.frozen = Some(screen.pc.now + 3600);
+    screen.app.copy_if_due();
+    screen.settle();
+    assert!(screen.app.prefs.states.contains_key(&Tool::Snap) && screen.app.prefs.seen.contains_key(&Tool::Snap));
+}
+
+#[test]
+fn a_new_app_is_no_reason_to_say_that_copying_stopped() {
+    let mut screen = kept(1.0, 2);
+    screen.app.prefs.states.remove(&Tool::Snap);
+    screen.window(Section::Apps, View::One(Tool::Charge));
+    screen.press("Back up");
+    screen.press("Back up");
+    assert!(!screen.app.prefs.told);
+    // Nor is a new place that isn't there for a moment. After some days it is.
+    screen.app.prefs.states.clear();
+    fs::rename(screen.pc.google(), screen.pc.home.join("gone")).unwrap();
+    for (gone, told) in [(3600, false), (2 * DAY, false), (4 * DAY, true)] {
+        screen.app.frozen = Some(screen.pc.now + gone);
+        screen.app.copy_if_due();
+        screen.settle();
+        assert_eq!(screen.app.prefs.told, told, "{gone}");
+    }
+}
+
+#[test]
 fn copies_are_made_when_theyre_due() {
     let mut screen = popup();
     let sure = |screen: &Screen| screen.app.prefs.states[&Tool::Tidy].sure;
@@ -447,6 +806,31 @@ fn copies_are_made_when_theyre_due() {
     screen.app.copy_if_due();
     screen.settle();
     assert_eq!(sure(&screen), screen.pc.now + 3600);
+}
+
+#[test]
+fn it_wakes_up_when_the_next_copy_is_due() {
+    let mut screen = kept(1.0, 2);
+    const SOON: u32 = 90_000;
+    // Right after a start nobody knows yet which apps are there.
+    assert_eq!(screen.app.next_look(), SOON);
+    screen.open(false);
+    let after = |screen: &mut Screen, minutes: u64| { screen.app.frozen = Some(screen.pc.now - 1200 + minutes * 60); screen.app.next_look() };
+    // The last copies were made at minute 0.
+    assert_eq!(after(&mut screen, 37), 13 * 60_000);
+    assert_eq!(after(&mut screen, 120), SOON);
+    assert_eq!(after(&mut screen, 0), 50 * 60_000);
+    // One that doesn't work isn't tried all the time.
+    for state in screen.app.prefs.states.values_mut() { state.trouble = Some(Trouble::Away) }
+    assert_eq!(after(&mut screen, 120), HOUR);
+    screen.app.prefs.place = None;
+    screen.app.prefs.check = true;
+    screen.app.prefs.checked = screen.pc.now - DAY + 1800;
+    assert_eq!(after(&mut screen, 20), 30 * 60_000);
+    // While it's looking there's nothing to wake up for soon.
+    screen.app.prefs.checked = 0;
+    screen.app.checking = true;
+    assert_eq!(after(&mut screen, 20), HOUR);
 }
 
 #[test]
@@ -471,7 +855,7 @@ fn settings_do_what_they_say_and_are_kept() {
     screen.press("1 year");
     screen.press("Look for new versions every day");
     screen.press("Soft");
-    let kept = Prefs::load(&screen.app.folder.join("settings.json"));
+    let kept = Prefs::load(&screen.app.folder.join("settings.json")).unwrap();
     assert!(kept.often == Often::Daily && kept.days == 365 && kept.check && kept.sounds == 35);
     assert_eq!(kept, screen.app.prefs);
     screen.press("Advanced options");
@@ -483,6 +867,32 @@ fn settings_do_what_they_say_and_are_kept() {
     screen.press("Reset");
     screen.press("Reset");
     assert!(!screen.app.prefs.still && screen.app.prefs.place.is_some() && screen.app.prefs.often == Often::Hourly && !screen.app.prefs.check);
+}
+
+#[test]
+fn settings_that_cant_be_read_just_now_are_not_written_over() {
+    let screen = kept(1.0, 1);
+    let path = screen.app.folder.join("settings.json");
+    let real = Prefs { stays: vec![Tool::Stash], ..screen.app.prefs.clone() };
+    // Something that's there and can't be read as a file.
+    fs::create_dir_all(&path).unwrap();
+    let window = Window::of(&eframe::CreationContext::_new_kittest(screen.ctx.clone()));
+    let (tell, events) = mpsc::channel();
+    let mut app = App::with(screen.ctx.clone(), window, screen.app.folder.clone(), screen.pc.clone(), events);
+    app.frozen = Some(screen.pc.now);
+    assert!(app.is_watching(), "it's tried again");
+    fs::remove_dir(&path).unwrap();
+    real.save(&path).unwrap();
+    // It notes where the apps are.
+    app.looked(screen.pc.look(&HashMap::new()));
+    assert!(Prefs::load(&path).unwrap().stays == [Tool::Stash] && app.prefs.stays == [Tool::Stash] && app.prefs.place == real.place);
+    app.looked(screen.pc.look(&HashMap::new()));
+    assert_eq!(Prefs::load(&path).unwrap().seen.len(), 8);
+    // The same without anything to write.
+    (app.unread, app.prefs) = (true, Prefs::default());
+    tell.send(Event::Due).unwrap();
+    app.take_events();
+    assert!(app.prefs.place == real.place && !app.unread);
 }
 
 #[test]
@@ -503,6 +913,23 @@ fn everything_fits_its_page() {
         let screen = window(section, view);
         for (words, rect) in &screen.texts { assert!(rect.right() <= WINDOW.x - 8.0 && rect.left() >= 8.0, "{words} {rect:?}") }
     }
+}
+
+#[test]
+fn the_window_is_smaller_where_theres_less_room() {
+    let mut screen = kept(2.0, 1);
+    // What a bar leaves of 1080 at 200%.
+    screen.app.room = Some((1920, 984));
+    screen.window(Section::Apps, View::All);
+    let size = |screen: &Screen| (WINDOW * screen.ctx.pixels_per_point()).round();
+    assert_eq!(size(&screen).y, 984.0);
+    screen.app.close();
+    screen.open(false);
+    assert_eq!(screen.ctx.pixels_per_point(), 2.0, "the popup fits as it is");
+    screen.app.close();
+    screen.app.room = Some((3840, 2000));
+    screen.window(Section::Apps, View::All);
+    assert_eq!(size(&screen), WINDOW * 2.0);
 }
 
 #[test]
@@ -544,4 +971,84 @@ fn times_are_said_the_way_people_do() {
     assert_eq!(keeping::when(now - 400 * 86_400, now), "23 November 2025, 2:26 pm");
     assert_eq!(["just now", "2 minutes ago", "1 hour ago", "3 days ago"], [60, 150, 3700, 3 * 86_400 + 5].map(|gone| keeping::ago(now as u64 - gone, now as u64)).each_ref().map(String::as_str));
     assert_eq!([500, 14_000, 3 << 20, 5 << 30].map(keeping::sized), ["1 KB", "14 KB", "3 MB", "5 GB"]);
+}
+
+/// A new version of Kit itself, as if it had been found.
+pub fn found(s: &Screen, stage: renew::Stage) { s.app.updates.pretend("9.8.7", &["Copies go twice as fast", "More places to pick from"], stage) }
+
+#[test]
+fn a_new_version_of_kit_is_told_about_on_the_corner() {
+    use renew::Stage;
+    let mut s = popup();
+    let (words, size) = (s.words().len(), s.size());
+    found(&s, Stage::Found);
+    s.wait(0.5);
+    // Only the badge: the popup keeps its size and its words.
+    assert_eq!((s.words().len(), s.size()), (words, size));
+    // The half of it that's outside the popup counts as well, and doesn't close it.
+    let corner = |s: &Screen| Rect::from_min_size(Pos2::ZERO, s.size()).shrink(ROOM).right_top() + vec2(2.0, -2.0);
+    s.click(corner(&s));
+    assert_eq!(s.words(), ["Kit 9.8.7", "Copies go twice as fast", "More places to pick from", "Later", "Update"]);
+    // Escape goes back to the popup first.
+    s.key(Key::Escape);
+    assert!(s.app.page == Page::Main && s.app.open);
+    s.click(corner(&s));
+    s.press("Later");
+    assert_eq!((s.app.updates.stage(), s.app.page, s.size()), (Stage::Quiet, Page::Main, size));
+    assert!(!s.app.updates.dot());
+    // It's still in the menu.
+    s.open(true);
+    assert_eq!(s.words()[0], "Update to 9.8.7");
+    s.press("Update to 9.8.7");
+    assert_eq!((s.app.updates.stage(), s.app.page), (Stage::Getting(0), Page::News));
+    for stage in [Stage::Getting(62), Stage::Ready, Stage::Starting, Stage::Trouble("It didn’t start. The old one is back".into()), Stage::Done] {
+        found(&s, stage.clone());
+        s.wait(0.5);
+        let sheet = Rect::from_min_size(Pos2::ZERO, s.size()).shrink(ROOM + 7.0);
+        assert!(s.texts.iter().all(|(_, rect)| sheet.contains_rect(*rect)), "{stage:?} sticks out");
+    }
+    s.press("OK");
+    assert_eq!((s.app.page, s.size()), (Page::Main, size));
+}
+
+#[test]
+fn looking_for_a_new_kit_is_off_until_its_switched_on() {
+    let mut s = window(Section::About, View::All);
+    let said = s.folder.join("updates.json");
+    assert!(!s.app.updates.on() && !said.exists());
+    s.press("Tell me about new versions");
+    assert!(s.app.updates.on() && said.exists());
+    found(&s, renew::Stage::Found);
+    s.settle();
+    assert!(s.has("Copies go twice as fast") && !s.has("Kept in"), "{:?}", s.words());
+    // Putting everything back switches it off too.
+    s.app.prefs.advanced = true;
+    s.app.open_window(Section::Settings, View::All);
+    s.settle();
+    s.app.panel.as_mut().unwrap().scroll = 9999.0;
+    s.settle();
+    s.press("Reset");
+    s.press("Reset");
+    assert!(!s.app.updates.on());
+}
+
+/// Not in the middle of getting, removing or copying.
+#[test]
+fn a_new_kit_waits_until_its_done() {
+    let mut s = popup();
+    assert!(s.app.is_free());
+    s.app.getting.insert(Tool::Snap, Default::default());
+    assert!(!s.app.is_free());
+    s.app.getting.clear();
+    s.app.removing.insert(Tool::Snap);
+    assert!(!s.app.is_free());
+    s.app.removing.clear();
+    s.app.keeping.copying = Some(Tool::Clips);
+    assert!(!s.app.is_free());
+    s.app.keeping.copying = None;
+    s.app.keeping.going_back = Some(Tool::Clips);
+    assert!(!s.app.is_free());
+    s.app.keeping.going_back = None;
+    s.app.busy.fetch_add(1, Relaxed);
+    assert!(!s.app.is_free());
 }
