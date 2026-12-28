@@ -1,0 +1,49 @@
+[workspace]
+members = [".", "popup", "renew"]
+
+[package]
+name = "kit"
+version = "0.2.1"
+edition = "2024"
+description = "Gets, updates and backs up the small taskbar apps"
+license = "MIT"
+repository = "https://github.com/matisseduffield/kit"
+
+[features]
+# For trying it with a made-up GitHub and key: see renew/src/lib.rs. Never in the real program.
+trial = ["renew/trial"]
+
+[dependencies]
+popup = { path = "popup" }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "glow"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+renew = { path = "renew" }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_Debug",
+  "Win32_System_Memory", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Shell", "Win32_UI_Shell_Common",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+# Only so that the tests can run where there's no Windows.
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["x11"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release.package."*"]
+opt-level = 3
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true

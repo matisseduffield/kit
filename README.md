@@ -1,0 +1,38 @@
+<p align="center"><img src="docs/banner.webp" alt="Kit: gets, updates and backs up all eight apps"></p>
+
+<p align="center"><a href="https://github.com/matisseduffield/kit/releases/latest/download/Kit.exe"><img src="docs/download.webp" width="260" alt="Download for Windows"></a><br>
+<sub>One small program that gets the other eight for you. No account. Online only when it gets apps or looks for new versions.</sub></p>
+
+- **Get** all eight apps, or just the ones you want, in one go.
+- **Update** them from one list. Every download is checked first, and the old one comes back if the new one doesn't start.
+- **Back up** what they keep, every hour, to Google Drive, OneDrive, another drive or any folder.
+- **Go back** to an older copy when something went wrong. How it is now is copied first.
+
+<p align="center"><img src="docs/moving.webp" width="100%" align="top" alt="Kit moving: two apps get updated, then the copies of all eight"><img src="docs/first.webp" width="100%" align="top" alt="Pick your apps: All of them, or just the ones you want"><img src="docs/apps.webp" width="100%" align="top" alt="Get and update: All eight in one list, each checked before it runs"><img src="docs/backup.webp" width="100%" align="top" alt="Backed up: Every hour, to Google Drive, OneDrive or any drive"><img src="docs/back.webp" width="100%" align="top" alt="Go back: To how an app was yesterday, or weeks ago"></p>
+
+> [!NOTE]
+> Copies of Stash and Swap open on any PC with their own master password. Copies of Clips, and of the keys to Snap's upload places, only open for you on the same PC. [More about copies](docs/notes.md#backup)
+
+For Google Drive or OneDrive, their own program has to be on your PC. Kit puts the copies in its folder and never signs in anywhere.
+
+Windows may warn the first time, because the program isn't signed: choose **More info**, then **Run anyway**.
+
+## Build it yourself
+
+With Rust 1.95 or newer: `cargo build --release`. More in the [notes](docs/notes.md).
+
+## Licence
+
+[MIT](LICENSE). The logos of Google Drive and OneDrive belong to their owners. Other people's code is listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+
+<br>
+
+<p align="center"><sub><a href="https://taskbar.cc">The eight apps</a></sub><br>
+<a href="https://github.com/matisseduffield/stash"><img src="https://raw.githubusercontent.com/matisseduffield/stash/main/assets/icon.png" width="48" title="Stash" alt="Stash: passwords and codes"></a>
+<a href="https://github.com/matisseduffield/charge"><img src="https://raw.githubusercontent.com/matisseduffield/charge/main/assets/icon.png" width="48" title="Charge" alt="Charge: battery levels"></a>
+<a href="https://github.com/matisseduffield/mixer"><img src="https://raw.githubusercontent.com/matisseduffield/mixer/main/assets/icon.png" width="48" title="Mixer" alt="Mixer: volume for each app"></a>
+<a href="https://github.com/matisseduffield/swap"><img src="https://raw.githubusercontent.com/matisseduffield/swap/main/assets/icon.png" width="48" title="Swap" alt="Swap: Steam accounts"></a>
+<a href="https://github.com/matisseduffield/clips"><img src="https://raw.githubusercontent.com/matisseduffield/clips/main/assets/icon.png" width="48" title="Clips" alt="Clips: clipboard history"></a>
+<a href="https://github.com/matisseduffield/scenes"><img src="https://raw.githubusercontent.com/matisseduffield/scenes/main/assets/icon.png" width="48" title="Scenes" alt="Scenes: sound, screens and apps"></a>
+<a href="https://github.com/matisseduffield/tidy"><img src="https://raw.githubusercontent.com/matisseduffield/tidy/main/assets/icon.png" width="48" title="Tidy" alt="Tidy: drives and startup"></a>
+<a href="https://github.com/matisseduffield/snap"><img src="https://raw.githubusercontent.com/matisseduffield/snap/main/assets/icon.png" width="48" title="Snap" alt="Snap: screenshots"></a></p>

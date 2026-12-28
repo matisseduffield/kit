@@ -1,0 +1,99 @@
+//! What's remembered between two starts.
+
+use crate::{apps::App, backup::Trouble, disk};
+use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, path::{Path, PathBuf}};
+
+/// How often copies are made.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Often { ByHand, #[default] Hourly, Daily }
+
+/// Which page the window opens on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum First { #[default] Apps, Backup }
+
+/// What a place for copies is, which says how it's called and drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Kind { Google, OneDrive, Drive(char), Folder }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place { pub kind: Kind, pub path: PathBuf }
+
+impl Place {
+    pub fn name(&self) -> String {
+        match self.kind {
+            Kind::Google => "Google Drive".into(),
+            Kind::OneDrive => "OneDrive".into(),
+            Kind::Drive(letter) => format!("{letter}:"),
+            Kind::Folder => self.path.file_name().map_or_else(|| self.path.to_string_lossy().trim_end_matches(['/', '\\']).to_owned(), |name| name.to_string_lossy().into_owned()),
+        }
+    }
+}
+
+/// How the copies of one app are doing.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    /// When it was last made sure that the newest copy is up to date, in seconds since 1970.
+    pub sure: u64,
+    pub copies: usize,
+    pub trouble: Option<Trouble>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    pub anchor: Option<(i32, i32)>,
+    /// Whether the first pages have been gone through.
+    pub started: bool,
+    /// Where each app was last seen.
+    pub seen: HashMap<App, PathBuf>,
+
+    pub place: Option<Place>,
+    pub often: Often,
+    /// After how many days an old copy goes. 0 for never.
+    pub days: u32,
+    /// Those that aren't copied.
+    pub left_out: Vec<App>,
+    pub states: HashMap<App, State>,
+    pub tell: bool,
+    pub told: bool,
+
+    /// Those that stay as they are: no newer version is offered or got.
+    pub stays: Vec<App>,
+    /// Looks for new versions once a day. The only thing that goes online by itself, so it's off until someone wants it.
+    pub check: bool,
+    pub checked: u64,
+
+    pub first: First,
+    /// How loud its sounds are, in percent. 0 for none.
+    pub sounds: u8,
+    pub advanced: bool,
+    pub still: bool,
+    /// Where new apps go. None for the usual place.
+    pub install: Option<PathBuf>,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Self {
+            anchor: None, started: false, seen: HashMap::new(),
+            place: None, often: Often::Hourly, days: 90, left_out: vec![], states: HashMap::new(), tell: true, told: false,
+            stays: vec![], check: false, checked: 0,
+            first: First::Apps, sounds: 0, advanced: false, still: false, install: None,
+        }
+    }
+}
+
+impl Prefs {
+    pub fn load(path: &Path) -> Self { disk::load(path).unwrap_or_default() }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> { disk::write(path, &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?) }
+
+    pub fn copies(&self, app: App) -> bool { !self.left_out.contains(&app) }
+
+    /// The way it came. Where the apps and the copies are isn't a setting that anyone wants to lose.
+    pub fn reset(&mut self) {
+        *self = Self { anchor: self.anchor, started: self.started, seen: std::mem::take(&mut self.seen), place: self.place.take(), states: std::mem::take(&mut self.states), stays: std::mem::take(&mut self.stays), checked: self.checked, ..Self::default() };
+    }
+}

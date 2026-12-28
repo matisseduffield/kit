@@ -1,0 +1,56 @@
+# Notes on Kit
+
+Gets, updates and backs up the eight small taskbar apps. Windows, Rust, eframe/egui 0.38.
+
+- `src/*.rs` is everything that can be tested without a window: the apps and which of their files are worth a copy (`apps`), copying, thinning out and putting back (`backup`), the names of copies and which can go (`stamp`), what's remembered (`prefs`), writing files so that there's always a whole one (`disk`).
+- `machine.rs` is the PC as the app sees it. `win.rs` is the real one, and the only file that starts, stops, gets or removes an app.
+- `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `backup_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
+- `popup/` has the shared parts for the icon, the popup and how things move. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
+
+## Backup
+
+A copy is made every hour if something changed, every day, or only by hand. They're ordinary files:
+
+    <the place you chose>\Kit Backup\<this PC>\<app>\<date and time>
+
+Kit signs in nowhere. For Google Drive and OneDrive it writes to the folder that Google's or Microsoft's own program keeps in step, so one of those has to be set up on the PC. Another drive, a USB stick or any other folder works too. Nothing is copied until a place was chosen.
+
+All copies of the last two days stay, then one a day for a month, then one a week. After 90 days, or as long as you choose, they go, but the newest three never do. If an app's file is suddenly gone or damaged, there's no new copy and the older ones stay.
+
+Going back always asks. It stops the app, copies how it is now, checks the older copy as a whole, puts it back, and starts the app again if it was running.
+
+**What opens on another PC:** copies of Stash and Swap stay locked with their own master password and open anywhere with it. What Clips keeps, and the keys to Snap's upload places, are locked by Windows to you on this PC. Those copies don't open on another PC, or after Windows was set up anew. All the rest does.
+
+Stash can keep its codes unlocked on one PC with a file called `this-pc.key`. Kit never copies that one.
+
+## Getting and updating
+
+Kit goes online only for **Check for updates**, **Get** and **Update**, and once a day if "Look for new versions every day" is switched on. It's off until then. It only talks to GitHub, which sees an address and which app was asked about, as with any download.
+
+- Beside each release there's a small text, `update.txt`, with the version, the size and the SHA-256 of the program. It's signed (ECDSA, P-256, by Windows' own code). The public half of the key is `KEYS` in `renew/src/lib.rs`. Another app's text, an older version, or a program with one bit changed is refused before anything is run. Windows' virus scanner sees it too.
+- A new app goes to `%LOCALAPPDATA%\Programs\<app>`, or to a folder you choose. One that's there already is updated where it is.
+- The new program is put beside the old one and the two change names. If the new one doesn't start, the old one and its files come back. Otherwise the old one stays as `<app> (previous).exe`.
+- "Offer new versions", behind the advanced options on an app's page, leaves that app the way it is.
+- **Remove** moves only the program to the Recycle Bin. What the app keeps stays on the PC.
+
+Kit doesn't look for new versions of itself yet. Those are on its page on GitHub.
+
+## Trying it safely
+
+- `KIT_MADE_UP=1` starts it on a PC that isn't there, `KIT_DIR=<folder>` keeps its settings somewhere else.
+- `cargo test --workspace` for the tests. `KIT_PICTURES=<folder> cargo test pictures -- --ignored` draws every page.
+- `tests/getting.rs` gets and updates with the real code from a made-up GitHub, `docs/trial.py`. It starts programs and writes to the registry, so only run it on a PC where nothing matters.
+
+Tried so far: all eight apps were got and updated from their real releases on a test bench (Wine). On a real Windows only backing up has been in daily use yet.
+
+In the moving picture on the page, the app's own code drew its windows, with made-up content. The desktop, pointer and captions were drawn around them, and some waits are shorter than in real life. It isn't a recording of a screen.
+
+## Windows' own taskbar, and others
+
+`popup/src/taskbar.rs` finds out whose bar is in use. With Windows' own the popup stays 8 px from it, also on a small screen, from under the ^ arrow, and with a bar that hides by itself or sits on another edge. White parts of the icon turn dark on a light bar. If the icon is under the ^ arrow, one message says so, once ever. With another bar, such as Smooth, none of that counts: the popup stands on the bar and the icon stays as it was.
+
+## A release
+
+1. A tag such as `v0.2.1` makes GitHub test, build and put up a draft, which nobody else sees. The build's log has the SHA-256 of `Kit.exe`.
+2. On the PC with the key, `Kit.exe` from the draft is compared with that and signed, which makes `update.txt`. That goes on the draft.
+3. Only then the draft becomes the latest release.

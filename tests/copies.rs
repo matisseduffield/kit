@@ -1,0 +1,233 @@
+use kit::{apps::App, backup::{self, Back, Copy, Done, Trouble}, machine::{Machine, MadeUp, home_of, is_newer}, stamp::{read_stamp, stamp, too_many}};
+use std::{fs, path::{Path, PathBuf}, sync::atomic::Ordering::Relaxed};
+
+const NOW: i64 = 1_798_300_012;
+const HOUR: i64 = 3600;
+
+struct Bench { pc: MadeUp, own: PathBuf }
+
+impl Bench {
+    fn new() -> Self {
+        let pc = MadeUp::default();
+        let own = backup::own(&pc.google(), "DESKTOP", &pc).unwrap();
+        Self { pc, own }
+    }
+    fn home(&self, app: App) -> PathBuf { home_of(&self.own, app) }
+    fn copy_with(&self, app: App, now: i64, days: Option<u32>) -> Result<Done, Trouble> { backup::copy(app, &self.pc.keeps(app), &self.home(app), now, days, Some(1 << 40), false) }
+    fn copy(&self, app: App, now: i64) -> Result<Done, Trouble> { self.copy_with(app, now, Some(90)) }
+    fn copies(&self, app: App) -> Vec<Copy> { backup::copies(&self.home(app), None) }
+    fn file(&self, app: App, name: &str) -> PathBuf { self.pc.keeps(app).join(name) }
+}
+
+fn below(folder: &Path) -> Vec<String> {
+    let mut all: Vec<String> = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn only_what_changed_is_copied_and_each_copy_is_whole() {
+    let bench = Bench::new();
+    for app in App::ALL {
+        let first = bench.copy(app, NOW).unwrap();
+        assert!(first.new && first.copies == 1 && first.size > 0, "{app:?}");
+        assert_eq!(bench.copy(app, NOW + HOUR).unwrap(), Done { new: false, copies: 1, size: first.size });
+        bench.pc.change(app, 2);
+        assert_eq!(bench.copy(app, NOW + 2 * HOUR).unwrap().copies, 2);
+        let copies = bench.copies(app);
+        assert_eq!((copies[0].at, copies[1].at), (NOW + 2 * HOUR, NOW));
+        for name in app.keeps().files { assert_eq!(fs::read(copies[0].path.join(name)).unwrap(), fs::read(bench.file(app, name)).unwrap()) }
+    }
+    assert!(!bench.own.join("Stash").join(stamp(NOW)).join("this-pc.key").exists());
+}
+
+#[test]
+fn the_key_that_opens_stash_without_a_password_is_never_copied() {
+    let bench = Bench::new();
+    fs::write(bench.file(App::Stash, "this-pc.key"), "secret").unwrap();
+    bench.copy(App::Stash, NOW).unwrap();
+    assert_eq!(below(&bench.copies(App::Stash)[0].path), ["copy.json", "settings.json", "vault.dat"]);
+}
+
+#[test]
+fn what_changed_comes_back_and_nothing_else_is_touched() {
+    let bench = Bench::new();
+    for app in App::ALL {
+        let was: Vec<_> = app.keeps().files.iter().map(|name| fs::read(bench.file(app, name)).unwrap()).collect();
+        bench.copy(app, NOW).unwrap();
+        bench.pc.change(app, 5);
+        fs::write(bench.file(app, "something else"), "stays").unwrap();
+        assert_eq!(backup::put_back(app, &bench.copies(app)[0], &bench.pc.keeps(app)), Ok(Back::default()));
+        for (name, was) in app.keeps().files.iter().zip(was) { assert_eq!(fs::read(bench.file(app, name)).unwrap(), was, "{app:?} {name}") }
+        assert_eq!(fs::read_to_string(bench.file(app, "something else")).unwrap(), "stays");
+    }
+}
+
+#[test]
+fn pictures_are_there_once_and_come_back() {
+    let bench = Bench::new();
+    bench.copy(App::Clips, NOW).unwrap();
+    bench.pc.change(App::Clips, 2);
+    bench.copy(App::Clips, NOW + HOUR).unwrap();
+    let pictures = bench.home(App::Clips).join("pictures");
+    assert_eq!(below(&pictures), ["00000001", "00000002"]);
+    let own = bench.file(App::Clips, "pictures");
+    let whole = fs::read(own.join("00000002")).unwrap();
+    fs::remove_dir_all(&own).unwrap();
+    assert_eq!(backup::put_back(App::Clips, &bench.copies(App::Clips)[0], &bench.pc.keeps(App::Clips)), Ok(Back::default()));
+    assert_eq!(fs::read(own.join("00000002")).unwrap(), whole);
+    // One that's damaged in the copy is left out, and said.
+    fs::remove_dir_all(&own).unwrap();
+    fs::write(pictures.join("00000001"), "short").unwrap();
+    assert_eq!(backup::put_back(App::Clips, &bench.copies(App::Clips)[0], &bench.pc.keeps(App::Clips)).unwrap().missed, 1);
+    // The next copy makes it whole again.
+    bench.pc.change(App::Clips, 1);
+    bench.pc.change(App::Clips, 3);
+    bench.copy(App::Clips, NOW + 2 * HOUR).unwrap();
+    assert_eq!(fs::read(pictures.join("00000001")).unwrap(), fs::read(own.join("00000001")).unwrap());
+}
+
+#[test]
+fn pictures_go_with_the_last_copy_that_needs_them() {
+    let bench = Bench::new();
+    let day = 86_400;
+    for at in 0..6 {
+        let _ = fs::remove_dir_all(bench.file(App::Clips, "pictures"));
+        bench.pc.change(App::Clips, at);
+        bench.copy(App::Clips, NOW + i64::from(at) * 100 * day).unwrap();
+    }
+    assert_eq!(bench.copies(App::Clips).len(), 3, "the newest three always stay");
+    assert_eq!(below(&bench.home(App::Clips).join("pictures")), ["00000003", "00000004", "00000005"]);
+    // If a copy can't say what it needs, nothing goes.
+    fs::write(bench.copies(App::Clips)[0].path.join("copy.json"), "?").unwrap();
+    bench.pc.change(App::Clips, 9);
+    bench.copy(App::Clips, NOW + 700 * day).unwrap();
+    assert!(below(&bench.home(App::Clips).join("pictures")).contains(&"00000003".to_owned()));
+}
+
+#[test]
+fn a_lost_or_damaged_file_never_pushes_out_good_copies() {
+    let bench = Bench::new();
+    bench.copy(App::Stash, NOW).unwrap();
+    let vault = bench.file(App::Stash, "vault.dat");
+    for (words, trouble) in [("", Trouble::Damaged), ("\0\0\0\0", Trouble::Damaged)] {
+        fs::write(&vault, words).unwrap();
+        assert_eq!(bench.copy(App::Stash, NOW + HOUR), Err(trouble));
+    }
+    fs::remove_file(&vault).unwrap();
+    assert_eq!(bench.copy(App::Stash, NOW + HOUR), Err(Trouble::Gone));
+    fs::write(bench.file(App::Charge, "charge.json"), "{\"half\":").unwrap();
+    assert_eq!(bench.copy(App::Charge, NOW), Err(Trouble::Damaged));
+    fs::remove_dir_all(bench.pc.keeps(App::Mixer)).unwrap();
+    assert_eq!(bench.copy(App::Mixer, NOW), Err(Trouble::Nothing));
+    assert_eq!(bench.copies(App::Stash).len(), 1);
+}
+
+#[test]
+fn a_damaged_copy_is_never_put_back() {
+    let bench = Bench::new();
+    bench.copy(App::Swap, NOW).unwrap();
+    bench.pc.change(App::Swap, 2);
+    let now = fs::read(bench.file(App::Swap, "accounts.dat")).unwrap();
+    let copy = bench.copies(App::Swap).remove(0);
+    fs::write(copy.path.join("settings.json"), "{}").unwrap();
+    assert!(backup::put_back(App::Swap, &copy, &bench.pc.keeps(App::Swap)).unwrap_err().contains("damaged"));
+    assert_eq!(fs::read(bench.file(App::Swap, "accounts.dat")).unwrap(), now, "nothing was written before all of it was checked");
+    // A copy that isn't whole any more isn't taken for the newest either.
+    fs::remove_file(copy.path.join("settings.json")).unwrap();
+    bench.pc.change(App::Swap, 1);
+    assert!(bench.copy(App::Swap, NOW + HOUR).unwrap().new);
+}
+
+#[test]
+fn a_copy_cannot_write_anywhere_else() {
+    let bench = Bench::new();
+    bench.copy(App::Clips, NOW).unwrap();
+    let copy = bench.copies(App::Clips).remove(0);
+    let list = copy.path.join("copy.json");
+    let bad = fs::read_to_string(&list).unwrap().replace("\"settings.json\"", "\"../evil.json\"").replace("\"00000001\"", "\"../../evil\"");
+    fs::write(&list, bad).unwrap();
+    backup::put_back(App::Clips, &copy, &bench.pc.keeps(App::Clips)).unwrap();
+    assert!(!bench.pc.keeps(App::Swap).parent().unwrap().join("evil.json").exists() && !bench.pc.home.join("evil").exists() && !bench.pc.home.join("Roaming/evil").exists());
+}
+
+#[test]
+fn if_one_file_cannot_be_written_the_others_are_as_they_were() {
+    let bench = Bench::new();
+    bench.copy(App::Swap, NOW).unwrap();
+    bench.pc.change(App::Swap, 2);
+    let was = fs::read(bench.file(App::Swap, "accounts.dat")).unwrap();
+    // Nothing can be written beside the settings, as there's a folder with that name.
+    fs::create_dir_all(bench.file(App::Swap, "settings.json.tmp/full")).unwrap();
+    assert!(backup::put_back(App::Swap, &bench.copies(App::Swap)[0], &bench.pc.keeps(App::Swap)).is_err());
+    assert_eq!(fs::read(bench.file(App::Swap, "accounts.dat")).unwrap(), was);
+}
+
+#[test]
+fn each_pc_and_person_has_a_folder_of_their_own() {
+    let bench = Bench::new();
+    bench.copy(App::Clips, NOW).unwrap();
+    let place = bench.pc.google();
+    assert_eq!(backup::own(&place, "DESKTOP", &bench.pc).unwrap(), bench.own, "the same one again");
+    // Windows was set up anew: the same name, and yet the old copies can't be opened.
+    *bench.pc.who.lock().unwrap() = "sam again".into();
+    assert_eq!(backup::find_own(&place, "DESKTOP", &bench.pc), Ok(None));
+    let new = backup::own(&place, "DESKTOP", &bench.pc).unwrap();
+    assert_eq!(new.file_name().unwrap(), "DESKTOP 2");
+    let others = backup::others(&place, Some(&new));
+    assert_eq!(others, [("DESKTOP".to_owned(), bench.own.clone())]);
+    let old = backup::copies(&home_of(&others[0].1, App::Clips), Some("DESKTOP")).remove(0);
+    // Its settings come along, and the history that wouldn't open stays away.
+    bench.pc.change(App::Clips, 7);
+    let history = fs::read(bench.file(App::Clips, "clips.dat")).unwrap();
+    assert_eq!(backup::put_back(App::Clips, &old, &bench.pc.keeps(App::Clips)), Ok(Back { missed: 0, left_out: true }));
+    assert_eq!(fs::read(bench.file(App::Clips, "clips.dat")).unwrap(), history);
+    assert!(fs::read_to_string(bench.file(App::Clips, "settings.json")).unwrap().contains("\"up\":1"));
+    assert_eq!(backup::own(&place, "a/b: c", &bench.pc).unwrap().file_name().unwrap(), "a-b- c");
+}
+
+#[test]
+fn a_place_that_is_away_is_not_made_anew() {
+    let bench = Bench::new();
+    let gone = bench.pc.home.join("E");
+    assert_eq!(backup::own(&gone, "DESKTOP", &bench.pc), Err(Trouble::Away));
+    assert!(!gone.exists());
+}
+
+#[test]
+fn a_full_place_is_said_and_leaves_nothing_half() {
+    let bench = Bench::new();
+    let end = backup::copy(App::Tidy, &bench.pc.keeps(App::Tidy), &bench.home(App::Tidy), NOW, Some(90), Some(1000), false);
+    assert_eq!((end, bench.copies(App::Tidy).len()), (Err(Trouble::Full), 0));
+    // What a crash left half done isn't a copy, and goes with the next one.
+    let half = bench.home(App::Tidy).join(format!("{}.partial", stamp(NOW - 9)));
+    fs::create_dir_all(&half).unwrap();
+    assert!(bench.copies(App::Tidy).is_empty());
+    bench.copy(App::Tidy, NOW).unwrap();
+    assert!(!half.exists());
+}
+
+#[test]
+fn a_copy_before_going_back_keeps_all_others() {
+    let bench = Bench::new();
+    let day = 86_400;
+    for at in 0..5 { bench.pc.change(App::Snap, at); bench.copy_with(App::Snap, NOW + i64::from(at), None).unwrap(); }
+    bench.pc.change(App::Snap, 8);
+    backup::copy(App::Snap, &bench.pc.keeps(App::Snap), &bench.home(App::Snap), NOW + 400 * day, None, None, true).unwrap();
+    let copies = bench.copies(App::Snap);
+    assert!(copies.len() == 6 && copies[0].before && !copies[1].before);
+}
+
+#[test]
+fn stamps_and_versions_are_read() {
+    assert_eq!(stamp(NOW), "2026-12-26 15.46.52");
+    assert_eq!(read_stamp(&stamp(NOW)), Some(NOW));
+    for wrong in ["2026-02-31 10.00.00", "2026-12-26 15.46.5", "copy.json", ""] { assert_eq!(read_stamp(wrong), None) }
+    let days: Vec<i64> = (0..100).map(|at| NOW - at * 86_400).collect();
+    let going = too_many(&days, NOW, 90);
+    assert!(!going.contains(&days[20]) && going.contains(&days[95]) && going.len() > 50);
+    assert!(is_newer("0.10.0", "0.9.9") && is_newer("1.0.0", "0.9.9") && !is_newer("0.3.2", "0.3.2") && !is_newer("0.3", "0.2.0") && !is_newer("x", "0.1.0"));
+    let pc = MadeUp::default();
+    pc.stubborn.store(true, Relaxed);
+    assert!(pc.stop(App::Snap, Path::new("Snap.exe")).is_err());
+}
