@@ -15,6 +15,8 @@
 
 For Google Drive or OneDrive, their own program has to be on your PC. Kit puts the copies in its folder and never signs in anywhere.
 
+Kit can also get [Smooth](https://github.com/fursonek/smooth), a taskbar by other people that the apps look good on.
+
 Windows may warn the first time, because the program isn't signed: choose **More info**, then **Run anyway**.
 
 ## Build it yourself
@@ -23,7 +25,7 @@ With Rust 1.95 or newer: `cargo build --release`. More in the [notes](docs/notes
 
 ## Licence
 
-[MIT](LICENSE). The logos of Google Drive and OneDrive belong to their owners. Other people's code is listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+[MIT](LICENSE). The logos of Google Drive, OneDrive and Smooth belong to their owners. Smooth is made by [the Smooth project](https://github.com/fursonek/smooth), GPL-3.0. Other people's code is listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
 <br>
 

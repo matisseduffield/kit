@@ -7,6 +7,7 @@ pub mod disk;
 pub mod icons;
 pub mod machine;
 pub mod prefs;
+pub mod smooth;
 pub mod stamp;
 #[cfg(windows)]
 pub mod win;

@@ -144,7 +144,7 @@ impl App {
             _ if all.is_empty() => (tool.does().into(), if seen.is_some() { "Not copied yet".into() } else { String::new() }),
             _ => (copies(all.len()), checked),
         };
-        let top = banner(ui, room, tool, &words, &below);
+        let top = banner(ui, room, colours(tool), tool.picture(), &words, &below);
         let end = top.right_center() - vec2(18.0, 0.0);
         if !sure && let Some(copy) = all.get(chosen) {
             let wide = button_width(ui, "Show", false);

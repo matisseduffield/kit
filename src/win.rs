@@ -5,6 +5,7 @@ use crate::{
     backup::Guard,
     machine::{ELSEWHERE, Found, Machine, Newer, Offer, Progress},
     prefs::Kind,
+    smooth,
 };
 use std::{
     collections::HashMap,
@@ -143,13 +144,34 @@ fn program_in(line: &str) -> Option<PathBuf> {
     line.strip_prefix('"').and_then(|rest| rest.split('"').next()).map(PathBuf::from).filter(|path| path.is_absolute())
 }
 
+/// Whether an entry of what starts with Windows was switched off in Task Manager.
+fn is_off(name: &str) -> bool {
+    let (mut state, mut size) = ([0u8; 64], 64);
+    let result = unsafe { RegGetValueW(HKEY_CURRENT_USER, wide(APPROVED).as_ptr(), wide(name).as_ptr(), RRF_RT_REG_BINARY, null_mut(), state.as_mut_ptr().cast(), &mut size) };
+    result == 0 && state[0] & 1 == 1
+}
+
+/// Puts this line among what starts with Windows, or takes away what's there under this name.
+fn put_along(name: &str, line: Option<&str>) -> Result<(), String> {
+    let name = wide(name);
+    let away = |key: &str| unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), name.as_ptr()) };
+    let result = match line {
+        Some(line) => {
+            let line = wide(line);
+            let result = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), name.as_ptr(), REG_SZ, line.as_ptr().cast(), (line.len() * 2) as u32) };
+            if result == 0 { away(APPROVED); }
+            result
+        }
+        None => away(RUN),
+    };
+    // 2 is that it was never there.
+    if result == 0 || line.is_none() && result == 2 { Ok(()) } else { Err("Windows refused that".into()) }
+}
+
 fn command(exe: &Path) -> String { format!("\"{}\" {QUIETLY}", exe.display()) }
 
 fn is_along(app: App, exe: &Path) -> bool {
-    let (mut state, mut size) = ([0u8; 64], 64);
-    let result = unsafe { RegGetValueW(HKEY_CURRENT_USER, wide(APPROVED).as_ptr(), wide(app.name()).as_ptr(), RRF_RT_REG_BINARY, null_mut(), state.as_mut_ptr().cast(), &mut size) };
-    let off = result == 0 && state[0] & 1 == 1;
-    !off && registered(RUN, app.name()).is_some_and(|line| line.eq_ignore_ascii_case(&command(exe)))
+    !is_off(app.name()) && registered(RUN, app.name()).is_some_and(|line| line.eq_ignore_ascii_case(&command(exe)))
 }
 
 fn version(exe: &Path) -> Option<String> {
@@ -171,14 +193,8 @@ fn version(exe: &Path) -> Option<String> {
 struct Running(windows_sys::Win32::Foundation::HANDLE);
 impl Drop for Running { fn drop(&mut self) { unsafe { CloseHandle(self.0) }; } }
 
-/// The window of an app's icon, which is there for as long as it runs.
-fn window(app: App) -> Option<HWND> {
-    let window = unsafe { FindWindowW(wide(&format!("{}Tray", app.name())).as_ptr(), null()) };
-    (!window.is_null()).then_some(window)
-}
-
-fn running(app: App) -> Option<Running> {
-    let window = window(app)?;
+/// The process that this window belongs to.
+fn process_of(window: HWND) -> Option<Running> {
     unsafe {
         let mut id = 0;
         GetWindowThreadProcessId(window, &mut id);
@@ -186,6 +202,14 @@ fn running(app: App) -> Option<Running> {
         (!process.is_null()).then_some(Running(process))
     }
 }
+
+/// The window of an app's icon, which is there for as long as it runs.
+fn window(app: App) -> Option<HWND> {
+    let window = unsafe { FindWindowW(wide(&format!("{}Tray", app.name())).as_ptr(), null()) };
+    (!window.is_null()).then_some(window)
+}
+
+fn running(app: App) -> Option<Running> { process_of(window(app)?) }
 
 fn program_of(running: &Running) -> Option<PathBuf> {
     let (mut room, mut long) = ([0u16; 1024], 1024);
@@ -214,6 +238,45 @@ fn program(app: App, seen: Option<&Path>) -> Option<PathBuf> {
     let usual = [own_folder("Personal", "Documents"), folder("LOCALAPPDATA").map(|at| at.join("Programs"))].into_iter().flatten().map(|at| at.join(app.name()).join(&file));
     let all = [registered(RUN, app.name()).as_deref().and_then(program_in), seen.map(PathBuf::from), running(app).as_ref().and_then(program_of)];
     all.into_iter().flatten().chain(usual).find(|path| is_program(app, path) && path.is_file())
+}
+
+// ------------------------------------------------------------ Smooth
+
+/// How long Smooth has to put itself in place.
+const SETTLES: Duration = Duration::from_secs(60);
+/// How long someone has to answer Smooth when it asks whether it should go. After that Kit no longer waits for it.
+const ANSWERS: Duration = Duration::from_secs(300);
+/// It's in the list of installed apps for as long as it's there.
+const INSTALLED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Smooth";
+
+fn is_smooth(path: &Path) -> bool { path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("smooth.exe")) && path.is_file() }
+
+fn smooth_program(usual: &Path) -> Option<PathBuf> {
+    let window = unsafe { FindWindowW(wide("SmoothShellHost").as_ptr(), null()) };
+    let runs = (!window.is_null()).then(|| process_of(window)).flatten().as_ref().and_then(program_of);
+    let own = own_folder("Personal", "Documents").map(|at| at.join(smooth::NAME).join("smooth.exe"));
+    [registered(RUN, smooth::NAME).as_deref().and_then(program_in), runs, Some(smooth::home(usual)), own].into_iter().flatten().find(|path| is_smooth(path))
+}
+
+/// Which build of Windows this is.
+fn build() -> u32 {
+    let (mut room, mut size) = ([0u16; 32], 64);
+    let key = wide("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
+    let result = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide("CurrentBuildNumber").as_ptr(), RRF_RT_REG_SZ, null_mut(), room.as_mut_ptr().cast(), &mut size) };
+    if result == 0 { text(&room).trim().parse().unwrap_or(0) } else { 0 }
+}
+
+/// Runs one of Smooth's own programs and waits for it to end. None if it takes longer than this.
+fn run_smooth(exe: &Path, what: &str, long: Duration) -> Result<Option<bool>, String> {
+    let mut child = std::process::Command::new(exe).arg(what).spawn().map_err(|_| "Windows couldn’t open that")?;
+    let since = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(end)) => return Ok(Some(end.success())),
+            Ok(None) if since.elapsed() < long => std::thread::sleep(Duration::from_millis(100)),
+            _ => return Ok(None),
+        }
+    }
 }
 
 fn room(at: &Path) -> Option<u64> {
@@ -327,18 +390,7 @@ impl Machine for Real {
     }
 
     fn set_along(&self, app: App, exe: &Path, on: bool) -> Result<(), String> {
-        let name = wide(app.name());
-        let away = |key: &str| unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), name.as_ptr()) };
-        let result = if on {
-            let line = wide(&command(exe));
-            let result = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, wide(RUN).as_ptr(), name.as_ptr(), REG_SZ, line.as_ptr().cast(), (line.len() * 2) as u32) };
-            if result == 0 { away(APPROVED); }
-            result
-        } else {
-            away(RUN)
-        };
-        // 2 is that it was never there.
-        if result == 0 || !on && result == 2 { Ok(()) } else { Err("Windows refused that".into()) }
+        put_along(app.name(), on.then(|| command(exe)).as_deref())
     }
 
     fn recycle(&self, path: &Path) -> Result<(), String> { to_recycle_bin(path) }
@@ -379,6 +431,54 @@ impl Machine for Real {
         let _under_way = popup::ending::under_way().ok_or("Kit is closing")?;
         renew::put(&what, &release, &file, &renew::Place { start, aside: &aside, back: &back })?;
         Ok(what.exe)
+    }
+
+    fn takes_smooth(&self) -> bool { build() >= smooth::NEEDS }
+
+    fn smooth(&self) -> Option<Found> {
+        let exe = smooth_program(&self.usual())?;
+        let along = !is_off(smooth::NAME) && registered(RUN, smooth::NAME).as_deref().and_then(program_in).is_some_and(|line| line == exe);
+        Some(Found { version: version(&exe).unwrap_or_default(), along, exe })
+    }
+
+    fn get_smooth(&self, progress: &Progress) -> Result<PathBuf, String> {
+        // Whoever has one looks after it themselves.
+        if let Some(exe) = smooth_program(&self.usual()) { return Ok(exe) }
+        // Its file is called that on GitHub, and nothing else is read from here.
+        let what = renew::App { name: "smooth".into(), repo: "fursonek/smooth".into(), exe: PathBuf::new(), data: PathBuf::new(), files: vec![] };
+        let (a, b, c) = smooth::VERSION;
+        let release = renew::Release { version: renew::Version(a, b, c), size: smooth::SIZE, sum: smooth::sum(), news: vec![] };
+        let file = renew::fetch(&what, &release, &progress.stop, &|percent| progress.part.store(u32::from(percent) * 10, Relaxed))?;
+        progress.part.store(0, Relaxed);
+        let end = (|| {
+            renew::check(&what, &release, &file)?;
+            let _under_way = popup::ending::under_way().ok_or("Kit is closing")?;
+            // It copies itself to where it belongs, says so to Windows, and starts from there. What goes wrong it says itself.
+            if run_smooth(&file, "--install", SETTLES)? != Some(true) { return Err("It didn’t start".into()) }
+            let exe = smooth::home(&self.usual());
+            if exe.is_file() { Ok(exe) } else { Err("It isn’t there any more".into()) }
+        })();
+        // The folder is Smooth's own too, so only what came from here goes.
+        let _ = std::fs::remove_file(&file);
+        for folder in file.ancestors().skip(1).take(2) { let _ = std::fs::remove_dir(folder); }
+        end
+    }
+
+    fn set_smooth_along(&self, exe: &Path, on: bool) -> Result<(), String> {
+        // As it writes it itself: it knows no other words.
+        put_along(smooth::NAME, on.then(|| format!("\"{}\"", exe.display())).as_deref())
+    }
+
+    fn remove_smooth(&self, exe: &Path) -> Result<bool, String> {
+        if exe != smooth::home(&self.usual()) { return Err("It’s someone’s own copy".into()) }
+        if run_smooth(exe, "--uninstall", ANSWERS)? == Some(false) { return Err("It couldn’t be removed".into()) }
+        if registered(INSTALLED, "DisplayVersion").is_some() { return Ok(false) }
+        // Its file goes a few seconds after it has.
+        for _ in 0..100 {
+            if !exe.exists() { return Ok(true) }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Err("Its file is still there".into())
     }
 
     fn usual(&self) -> PathBuf { folder("LOCALAPPDATA").unwrap_or_default().join("Programs") }

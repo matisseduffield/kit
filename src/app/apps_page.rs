@@ -1,26 +1,30 @@
-//! The list of the eight apps, and the page of one.
+//! The list of the apps, and the page of one.
 
 use super::*;
 use super::{keeping::{ago, copies}, settings::Rows, window::{EDGE, Section, TOP, View, banner, title, two}};
 
+/// How high an app is in the list, and how high if Smooth has its card below.
 const ROW: f32 = 59.0;
+const LESS: f32 = 52.0;
+
+/// How far getting something is, where its button was.
+pub(super) fn far(ui: &egui::Ui, rect: Rect, name: &str, progress: &Progress) {
+    let part = progress.part.load(Relaxed) as f32 / 1000.0;
+    let middle = pos2(rect.right() - 17.0, rect.center().y);
+    if part > 0.0 {
+        let there = motion::follow(ui.ctx(), Id::unique(("getting", name)), part, motion::SMOOTH);
+        gauge(ui.painter(), middle, 9.0, 3.0, there, BLUE);
+        // Nothing says when it's further.
+        ui.ctx().request_repaint_after(Duration::from_millis(100));
+    } else {
+        spinner(ui, middle, 24.0, BLUE);
+    }
+}
 
 impl App {
     /// What an app needs most, on a button that fills `rect`: getting it, a new version, or opening it.
     pub(super) fn deed(&mut self, ui: &egui::Ui, rect: Rect, tool: Tool) {
-        if let Some(progress) = self.getting.get(&tool) {
-            let part = progress.part.load(Relaxed) as f32 / 1000.0;
-            let middle = pos2(rect.right() - 17.0, rect.center().y);
-            if part > 0.0 {
-                let there = motion::follow(ui.ctx(), Id::unique(("getting", tool)), part, motion::SMOOTH);
-                gauge(ui.painter(), middle, 9.0, 3.0, there, BLUE);
-                // Nothing says when it's further.
-                ui.ctx().request_repaint_after(Duration::from_millis(100));
-            } else {
-                spinner(ui, middle, 24.0, BLUE);
-            }
-            return;
-        }
+        if let Some(progress) = self.getting.get(&tool) { return far(ui, rect, tool.name(), progress) }
         let (words, kind) = if self.newer(tool).is_some() { ("Update", Kind::Blue) } else if self.is_here(tool) { ("Open", Kind::Quiet) } else { ("Get", Kind::Main) };
         if button(ui, rect, Id::unique(("deed", tool)), words, None, kind, self.found.is_some() && !self.is_changing(tool)) {
             match words {
@@ -45,29 +49,45 @@ impl App {
             let wide = button_width(ui, "Check for updates", false);
             if button(ui, Rect::from_min_size(end - vec2(wide, 15.0), vec2(wide, 30.0)), Id::unique("check"), "Check for updates", None, Kind::Quiet, true) { self.check(true) }
         }
-        let list = Rect::from_min_size(pos2(room.left(), TOP), vec2(room.width(), 8.0 * ROW + 8.0));
+        let more = self.offers_smooth();
+        let high = if more { LESS } else { ROW };
+        let list = Rect::from_min_size(pos2(room.left(), TOP), vec2(room.width(), 8.0 * high + 8.0));
         card(ui.painter(), list);
-        for (n, tool) in Tool::ALL.into_iter().enumerate() {
+        // The one that isn't ours has a card of its own.
+        let below = Rect::from_min_size(list.left_bottom() + vec2(0.0, 10.0), vec2(list.width(), high + 4.0));
+        if more { card(ui.painter(), below) }
+        // What every row has: where it is, how far it has come in, and whether it's been pressed.
+        let row = |n: usize, name: &str, does: &str, logo: &'static [u8], opens: bool| {
             let there = enter(self.entering, n + 1);
-            let rect = Rect::from_min_size(pos2(list.left(), list.top() + 4.0 + n as f32 * ROW + motion::near(&ctx, 10.0 * (1.0 - there))), vec2(list.width(), ROW));
+            let top = if n < Tool::ALL.len() { list.top() + 4.0 + n as f32 * high } else { below.top() + 2.0 };
+            let rect = Rect::from_min_size(pos2(list.left(), top + motion::near(&ctx, 10.0 * (1.0 - there))), vec2(list.width(), high));
             let mut row = part(ui, rect);
             row.multiply_opacity(there);
-            let here = self.is_here(tool);
-            let answer = press(&row, rect, Id::unique(("app", tool)), tool.name());
+            let answer = press(&row, rect, Id::unique(("app", name)), name);
             let painter = row.painter();
-            if n > 0 { painter.hline(rect.left() + 65.0..=rect.right() - 14.0, rect.top(), Stroke::new(1.0, white(14))); }
-            if here {
+            if n > 0 && n < Tool::ALL.len() { painter.hline(rect.left() + 65.0..=rect.right() - 14.0, rect.top(), Stroke::new(1.0, white(14))); }
+            if opens {
                 glow(painter, rect.shrink2(vec2(4.0, 2.0)), 10.0, 12, near(&ctx, &answer));
                 focused(painter, rect.shrink2(vec2(4.0, 2.0)), 10.0, &answer);
             }
-            logo(painter, rect.left_center() + vec2(33.0, 0.0), 38.0, tool);
+            picture(painter, rect.left_center() + vec2(33.0, 0.0), 38.0, logo);
             let left = rect.left_center() + vec2(65.0, 0.0);
-            write(painter, left - vec2(0.0, 9.0), tool.name(), bold(14.5), 240.0, TEXT);
-            write(painter, left + vec2(0.0, 9.5), tool.does(), medium(12.5), 240.0, QUIET);
-            let button = Rect::from_min_size(rect.right_center() - vec2(94.0, 15.0), vec2(80.0, 30.0));
-            if let Some(found) = self.get(tool) { write_to(painter, button.left_center() - vec2(17.0, 0.0), &found.version, medium(13.0), 80.0, QUIET); }
+            write(painter, left - vec2(0.0, 9.0), name, bold(14.5), 240.0, TEXT);
+            write(painter, left + vec2(0.0, 9.5), does, medium(12.5), 240.0, QUIET);
+            (row, Rect::from_min_size(rect.right_center() - vec2(94.0, 15.0), vec2(80.0, 30.0)), answer.clicked() && opens)
+        };
+        let version = |row: &egui::Ui, button: Rect, version: &str| { write_to(row.painter(), button.left_center() - vec2(17.0, 0.0), version, medium(13.0), 80.0, QUIET); };
+        let rows: Vec<_> = Tool::ALL.into_iter().enumerate().map(|(n, tool)| (tool, row(n, tool.name(), tool.does(), tool.picture(), self.is_here(tool)))).collect();
+        let last = more.then(|| row(Tool::ALL.len(), smooth::NAME, smooth::DOES, smooth::picture(), true));
+        for (tool, (row, button, pressed)) in rows {
+            if let Some(found) = self.get(tool) { version(&row, button, &found.version) }
             self.deed(&row, button, tool);
-            if answer.clicked() && here && self.panel.is_some() { self.turn_to(Section::Apps, View::One(tool)) }
+            if pressed && self.panel.is_some() { self.turn_to(Section::Apps, View::One(tool)) }
+        }
+        if let Some((row, button, pressed)) = last {
+            if let Some(found) = &self.smooth.here { version(&row, button, &found.version) }
+            self.smooth_deed(&row, button);
+            if pressed && self.panel.is_some() { self.turn_to(Section::Apps, View::Smooth) }
         }
     }
 
@@ -82,7 +102,7 @@ impl App {
             Some(newer) => (format!("{} is here", newer.version), if newer.says.is_empty() { format!("You have {}", found.version) } else { newer.says.clone() }),
             None => (tool.does().to_owned(), if found.version.is_empty() { String::new() } else { format!("Version {}", found.version) }),
         };
-        let top = banner(ui, room, tool, &words, &below);
+        let top = banner(ui, room, colours(tool), tool.picture(), &words, &below);
         let end = top.right_center() - vec2(18.0, 0.0);
         if sure {
             let (no, yes) = two(ui, end, "Cancel", "Remove", Kind::Danger);

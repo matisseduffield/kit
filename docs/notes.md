@@ -4,7 +4,8 @@ Gets, updates and backs up the eight small taskbar apps. Windows, Rust, eframe/e
 
 - `src/*.rs` is everything that can be tested without a window: the apps and which of their files are worth a copy (`apps`), copying, thinning out and putting back (`backup`), the names of copies and which can go (`stamp`), what's remembered (`prefs`), writing files so that there's always a whole one (`disk`).
 - `machine.rs` is the PC as the app sees it. `win.rs` is the real one, and the only file that starts, stops, gets or removes an app.
-- `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `backup_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
+- `smooth.rs` says which Smooth is got, and what it has to be.
+- `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `smooth_page.rs`, `backup_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
 - `popup/` has the shared parts for the icon, the popup and how things move. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
 
 ## Backup
@@ -35,11 +36,20 @@ Kit goes online only for **Check for updates**, **Get** and **Update**, and once
 
 New versions of Kit itself are off until someone switches on "Tell me about new versions" on its About page. Then it asks once a day, and shows a badge on the popup's corner, as the other apps do. It replaces itself in the same way, but never while it's getting, removing or copying something.
 
+## Smooth
+
+Smooth is a taskbar by [other people](https://github.com/fursonek/smooth), under the GPL 3. It's offered on Windows 11 only, below the apps, and never ticked by itself.
+
+- **Get** fetches one fixed version from the project's own release. Its size and SHA-256 are in `src/smooth.rs`, and anything else is refused before it's run. For another version, change those there after comparing them with the project's `SHA256SUMS`.
+- Smooth then puts itself in place (`--install`), and gets its own new versions from there on. Kit doesn't offer any.
+- **Remove** runs Smooth's own `--uninstall`, which asks about its settings itself. Kit offers that only for the copy in `%LOCALAPPDATA%\Programs\Smooth`. One that somebody put elsewhere can be opened and started with Windows, nothing more.
+- Kit never writes to Smooth's settings, and doesn't back them up.
+
 ## Trying it safely
 
 - `KIT_MADE_UP=1` starts it on a PC that isn't there, `KIT_DIR=<folder>` keeps its settings somewhere else.
 - `cargo test --workspace` for the tests. `KIT_PICTURES=<folder> cargo test pictures -- --ignored` draws every page.
-- `tests/getting.rs` gets and updates with the real code from a made-up GitHub, `docs/trial.py`. It starts programs and writes to the registry, so only run it on a PC where nothing matters.
+- `tests/getting.rs` gets and updates with the real code from a made-up GitHub, `docs/trial.py`. It starts programs and writes to the registry, so only run it on a PC where nothing matters. `tests/smooth.rs` with `docs/smooth.py` does the same with Smooth's real file, and changes the taskbar.
 
 Tried so far: all eight apps were got and updated from their real releases on a test bench (Wine). On a real Windows only backing up has been in daily use yet.
 

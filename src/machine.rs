@@ -1,7 +1,7 @@
 //! The PC, as far as the app needs it. There's the real one, and one that's made up for tests and pictures: its folders are real ones
 //! in a temporary folder, so that copying and putting back is the real thing there too.
 
-use crate::{apps::App, backup::Guard, prefs::Kind};
+use crate::{apps::App, backup::Guard, prefs::Kind, smooth};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed}}};
 
@@ -66,6 +66,16 @@ pub trait Machine: Guard + Send + Sync {
     /// The usual folder for new apps.
     fn usual(&self) -> PathBuf;
 
+    /// Whether Smooth can run here.
+    fn takes_smooth(&self) -> bool { false }
+    /// The Smooth that's on this PC, whoever put it there.
+    fn smooth(&self) -> Option<Found> { None }
+    /// Gets Smooth, checks it, and lets it put itself in place. One that's there is left as it is. It's started, and gives back where it is.
+    fn get_smooth(&self, _: &Progress) -> Result<PathBuf, String> { Err("Not yet".into()) }
+    fn set_smooth_along(&self, _: &Path, _: bool) -> Result<(), String> { Err("Not yet".into()) }
+    /// Lets Smooth take itself away, which asks first by itself. False if that was a no.
+    fn remove_smooth(&self, _: &Path) -> Result<bool, String> { Err("Not yet".into()) }
+
     /// How far the clock on the wall is ahead of UTC, in seconds.
     fn ahead(&self, _now: u64) -> i64 { 0 }
     /// Whether this app itself may be set to start with Windows. Not on a made-up PC.
@@ -104,6 +114,11 @@ pub struct MadeUp {
     /// What was asked of it, in order.
     pub done: Mutex<Vec<String>>,
     pub picks: Mutex<Option<PathBuf>>,
+    pub smooth: Mutex<Option<Found>>,
+    /// Whether Windows is too old for Smooth.
+    pub old: AtomicBool,
+    /// What's answered when Smooth asks whether it should go.
+    pub goes: AtomicBool,
 }
 
 impl Default for MadeUp {
@@ -112,7 +127,7 @@ impl Default for MadeUp {
         let home = std::env::temp_dir().join(format!("kit-made-up-{}-{}", std::process::id(), MANY.fetch_add(1, Relaxed)));
         let pc = Self {
             now: 1_798_468_012, who: Mutex::new("sam".into()), apps: Default::default(), newest: Default::default(), running: Mutex::new(App::ALL.into()),
-            google: true.into(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), home,
+            google: true.into(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), smooth: Default::default(), old: false.into(), goes: true.into(), home,
         };
         let _ = fs::remove_dir_all(&pc.home);
         for folder in ["My Drive", "OneDrive", "D"] { fs::create_dir_all(pc.home.join(folder)).expect("a temporary folder") }
@@ -229,6 +244,31 @@ impl Machine for MadeUp {
         self.note(format!("get {}", app.name()));
         if new || self.running.lock().unwrap().contains(&app) { self.open(&exe, true)? }
         Ok(exe)
+    }
+
+    fn takes_smooth(&self) -> bool { !self.old.load(Relaxed) }
+    fn smooth(&self) -> Option<Found> { self.smooth.lock().unwrap().clone() }
+
+    fn get_smooth(&self, progress: &Progress) -> Result<PathBuf, String> {
+        if let Some(found) = self.smooth() { return Ok(found.exe) }
+        if self.unsigned.lock().unwrap().len() == App::ALL.len() { return Err("No internet".into()) }
+        progress.part.store(1000, Relaxed);
+        let exe = smooth::home(&self.usual());
+        *self.smooth.lock().unwrap() = Some(Found { exe: exe.clone(), version: smooth::version(), along: false });
+        self.note("get Smooth".into());
+        Ok(exe)
+    }
+
+    fn set_smooth_along(&self, _: &Path, on: bool) -> Result<(), String> {
+        if let Some(found) = self.smooth.lock().unwrap().as_mut() { found.along = on }
+        Ok(())
+    }
+
+    fn remove_smooth(&self, _: &Path) -> Result<bool, String> {
+        let goes = self.goes.load(Relaxed);
+        if goes { *self.smooth.lock().unwrap() = None }
+        self.note("ask Smooth to go".into());
+        Ok(goes)
     }
 
     fn pretends(&self) -> bool { true }

@@ -1,7 +1,7 @@
 //! The first time it's opened: which apps, and where copies go. The second is also for changing that later on.
 
 use super::*;
-use super::film::{self, Film};
+use super::film::{self, Film, Pick};
 use super::window::{Section, View};
 use kit::backup::PLACE;
 
@@ -13,6 +13,8 @@ const LIST: f32 = 192.0;
 pub struct Picking {
     /// The apps that aren't wanted.
     pub unwanted: HashSet<Tool>,
+    /// Whether Smooth is. It takes the place of the taskbar, so nobody gets it without asking for it.
+    pub smooth: bool,
     /// Whether what's got starts with Windows, and Kit along with it. Only on if it was asked.
     pub along: bool,
     pub offers: Option<Vec<Offer>>,
@@ -28,6 +30,7 @@ impl App {
         let found = self.machine.look(&self.prefs.seen);
         let missing = self.machine.can_get() && found.len() < Tool::ALL.len();
         self.found = Some(found);
+        self.smooth.here = self.machine.smooth();
         self.first.along = missing;
         self.open_window(Section::Apps, if missing { View::Welcome } else { View::Where });
     }
@@ -38,26 +41,27 @@ impl App {
         write(ui.painter(), pos2(all.left() + EDGE + 54.0, 72.0), "Pick your apps", bold(24.0), 400.0, TEXT);
         let area = Rect::from_min_max(pos2(all.left() + EDGE, 134.0), pos2(all.right() - EDGE, 458.0));
         let (list, stage) = (area.with_max_x(area.left() + LIST), area.with_min_x(area.right() - area.height() * film::SHAPE));
-        let high = area.height() / Tool::ALL.len() as f32;
-        let now = self.first.film.as_ref().map_or(Tool::ALL[0], |film| film.tool);
+        let all: Vec<Pick> = Tool::ALL.into_iter().map(Pick::App).chain(self.offers_smooth().then_some(Pick::Smooth)).collect();
+        let high = area.height() / all.len() as f32;
+        let now = self.first.film.as_ref().map_or(all[0], |film| film.of);
         let (mut pointed, mut on_it) = (None, None);
-        for (n, tool) in Tool::ALL.into_iter().enumerate() {
+        for (n, pick) in all.iter().copied().enumerate() {
             let whole = Rect::from_min_size(list.min + vec2(0.0, n as f32 * high), vec2(list.width(), high));
-            let here = self.is_here(tool);
-            let on = here || !self.first.unwanted.contains(&tool);
-            let answer = press(ui, whole, Id::unique(("pick", tool)), &format!("{}: {}", tool.name(), tool.does()));
-            if answer.hovered() { pointed = Some(tool) }
-            if answer.has_focus() { on_it = Some(tool) }
+            let (here, wanted) = match pick { Pick::App(tool) => (self.is_here(tool), !self.first.unwanted.contains(&tool)), Pick::Smooth => (self.smooth.here.is_some(), self.first.smooth) };
+            let on = here || wanted;
+            let answer = press(ui, whole, Id::unique(("pick", pick)), &format!("{}: {}", pick.name(), pick.does()));
+            if answer.hovered() { pointed = Some(pick) }
+            if answer.has_focus() { on_it = Some(pick) }
             let (there, lit) = (enter(self.entering, n + 1), motion::turn(&ctx, answer.id.with("lit"), on, motion::QUICK));
             let mut painter = ui.painter().clone();
             painter.multiply_opacity(there);
             let mut inside = painter.clone();
             inside.multiply_opacity(0.5 + 0.5 * lit);
             let rect = whole.shrink2(vec2(0.0, 1.0));
-            glow(&painter, rect, 10.0, 22, motion::turn(&ctx, answer.id.with("shown"), tool == now, motion::QUICK));
+            glow(&painter, rect, 10.0, 22, motion::turn(&ctx, answer.id.with("shown"), pick == now, motion::QUICK));
             focused(&painter, rect, 10.0, &answer);
-            logo(&inside, pos2(rect.left() + 21.0, rect.center().y), 28.0, tool);
-            write(&inside, pos2(rect.left() + 46.0, rect.center().y), tool.name(), bold(14.0), 100.0, TEXT);
+            picture(&inside, pos2(rect.left() + 21.0, rect.center().y), 28.0, pick.picture());
+            write(&inside, pos2(rect.left() + 46.0, rect.center().y), pick.name(), bold(14.0), 100.0, TEXT);
             let end = pos2(rect.right() - 20.0, rect.center().y);
             if here {
                 painter.circle_filled(end, 9.0, GREEN);
@@ -66,13 +70,16 @@ impl App {
                 tick(&ctx, &painter, end, 18.0, answer.id, on);
             }
             if answer.clicked() && !here {
-                if !self.first.unwanted.remove(&tool) { self.first.unwanted.insert(tool); }
+                match pick {
+                    Pick::App(tool) => if !self.first.unwanted.remove(&tool) { self.first.unwanted.insert(tool); },
+                    Pick::Smooth => self.first.smooth = !self.first.smooth,
+                }
                 self.sound(Sound::Tick);
             }
         }
         // The one that's pointed at, or all of them one after the other.
         let ended = self.first.film.get_or_insert_with(|| Film::new(&ctx, now, None)).show(ui.painter(), stage, 14.0);
-        let next = pointed.or(on_it).unwrap_or(if ended { Tool::ALL[(now as usize + 1) % Tool::ALL.len()] } else { now });
+        let next = pointed.or(on_it).unwrap_or(if ended { all[(all.iter().position(|pick| *pick == now).unwrap_or(0) + 1) % all.len()] } else { now });
         if next != now {
             let before = self.first.film.take();
             self.first.film = Some(Film::new(&ctx, next, before));
@@ -86,10 +93,12 @@ impl App {
         write(ui.painter(), pos2(rect.left() + 45.0, y), "Start with Windows", bold(14.0), 160.0, TEXT);
         if answer.clicked() { self.first.along = !self.first.along; }
         let wanted: Vec<Tool> = Tool::ALL.into_iter().filter(|tool| !self.is_here(*tool) && !self.first.unwanted.contains(tool)).collect();
-        let words = match wanted.len() { 0 => "Next".to_owned(), 1 => "Get 1 app".into(), many => format!("Get {many} apps") };
+        let smooth = self.first.smooth && self.offers_smooth() && self.smooth.here.is_none();
+        let words = match wanted.len() + usize::from(smooth) { 0 => "Next".to_owned(), 1 => "Get 1 app".into(), many => format!("Get {many} apps") };
         if button(ui, Rect::from_min_size(pos2(area.right() - 150.0, y - 20.0), vec2(150.0, 40.0)), Id::unique("get them"), &words, None, Kind::Blue, true) {
             // They come while the next page is being looked at.
             wanted.into_iter().for_each(|tool| self.fetch(tool, Some(self.first.along)));
+            if smooth { self.fetch_smooth(self.first.along) }
             self.turn_to(Section::Apps, View::Where);
             self.first.film = None;
         }

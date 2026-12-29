@@ -17,6 +17,7 @@ pub enum View {
     All,
     One(Tool),
     Copies(Tool),
+    Smooth,
     /// The first time: which apps, and then where copies go. These have the whole window.
     Welcome,
     Where,
@@ -53,10 +54,10 @@ pub(super) fn two(ui: &egui::Ui, end: Pos2, no: &str, yes: &str, kind: Kind) -> 
 }
 
 /// The card on top of an app's own page, in its colours, with two lines, and room for buttons at its right.
-pub(super) fn banner(ui: &egui::Ui, room: Rect, tool: Tool, words: &str, below: &str) -> Rect {
+pub(super) fn banner(ui: &egui::Ui, room: Rect, colours: (Color32, Color32), logo: &'static [u8], words: &str, below: &str) -> Rect {
     let rect = Rect::from_min_size(pos2(room.left(), TOP), vec2(room.width(), 92.0));
-    blend(ui.painter(), rect, 14.0, colours(tool));
-    logo(ui.painter(), rect.left_center() + vec2(46.0, 0.0), 56.0, tool);
+    blend(ui.painter(), rect, 14.0, colours);
+    picture(ui.painter(), rect.left_center() + vec2(46.0, 0.0), 56.0, logo);
     let left = pos2(rect.left() + 90.0, rect.center().y);
     write(ui.painter(), left - vec2(0.0, 10.5), words, bold(17.0), 320.0, TEXT);
     write(ui.painter(), left + vec2(0.0, 11.5), below, medium(13.0), 320.0, white(184));
@@ -73,6 +74,7 @@ impl App {
 
     /// What a page needs to know when it's gone to.
     pub(super) fn arrive(&mut self) {
+        self.smooth.film = None;
         motion::jump(&self.ctx, rolled(), 0.0);
         motion::begin(&self.ctx, turned());
         let view = self.panel.as_ref().map(|panel| panel.view);
@@ -90,7 +92,7 @@ impl App {
     pub(super) fn leave_view(&mut self) -> bool {
         let Some(panel) = &self.panel else { return false };
         match panel.view {
-            View::One(_) | View::Copies(_) => self.turn_to(panel.section, View::All),
+            View::One(_) | View::Copies(_) | View::Smooth => self.turn_to(panel.section, View::All),
             // Only if it was opened to change it.
             View::Where if self.prefs.started => self.turn_to(panel.section, View::All),
             _ => return false,
@@ -125,6 +127,7 @@ impl App {
             (View::Welcome, _) => self.welcome_page(&page, all),
             (View::Where, _) => self.where_page(&page, all),
             (View::One(tool), _) => self.one_page(&page, inner, tool),
+            (View::Smooth, _) => self.smooth_page(&page, inner),
             (View::Copies(tool), _) => self.copies_page(&page, inner, tool),
             (_, Section::Apps) => self.apps_page(&page, inner),
             (_, Section::Backup) => self.backup_page(&page, inner),

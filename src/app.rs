@@ -8,6 +8,7 @@ use kit::{
     icons::Icon,
     machine::{self, ELSEWHERE, Found, Machine, Newer, Offer, Progress, home_of, is_newer, wall},
     prefs::{First, Kind as Spot, Often, Place, Prefs},
+    smooth,
 };
 use popup::{
     ending,
@@ -33,6 +34,7 @@ mod parts;
 mod pictures;
 mod popup_page;
 mod settings;
+mod smooth_page;
 #[cfg(test)]
 mod tests;
 mod window;
@@ -52,7 +54,10 @@ pub enum Page { Main, Menu, News }
 
 /// What other threads found out.
 enum News {
-    Looked(HashMap<Tool, Found>, Option<Games>),
+    Looked(HashMap<Tool, Found>, Option<Games>, Option<Found>),
+    GotSmooth(Result<(), String>),
+    /// Whether it went. If not, someone said no.
+    SmoothGone(Result<bool, String>),
     Offers(Vec<Offer>),
     /// Whether someone asked for it, and what's newest.
     Newest(bool, Result<(HashMap<Tool, Newer>, Vec<Tool>), String>),
@@ -110,6 +115,7 @@ pub struct App {
     /// What's being got right now, and how far that is.
     getting: HashMap<Tool, Arc<Progress>>,
     removing: HashSet<Tool>,
+    smooth: smooth_page::Smooth,
     keeping: keeping::Keeping,
     first: first_page::Picking,
     /// How many things are being done on the side.
@@ -217,6 +223,7 @@ impl App {
     fn with(ctx: egui::Context, window: Window, folder: PathBuf, machine: Arc<dyn Machine>, events: mpsc::Receiver<Event>) -> Self {
         let (tell, news) = mpsc::channel();
         let prefs = Prefs::load(&folder.join("settings.json"));
+        let takes = machine.takes_smooth();
         Self {
             ctx,
             window,
@@ -233,6 +240,7 @@ impl App {
             checking: false,
             getting: HashMap::new(),
             removing: HashSet::new(),
+            smooth: smooth_page::Smooth { takes, ..Default::default() },
             keeping: Default::default(),
             first: Default::default(),
             busy: Default::default(),
@@ -278,7 +286,7 @@ impl App {
     /// Looks again which apps are there.
     fn refresh(&mut self) {
         let seen = self.prefs.seen.clone();
-        self.aside(move |machine| News::Looked(machine.look(&seen), games(machine)));
+        self.aside(move |machine| News::Looked(machine.look(&seen), games(machine), machine.smooth()));
     }
 
     fn looked(&mut self, found: HashMap<Tool, Found>) {
@@ -376,8 +384,11 @@ impl App {
     fn take_news(&mut self) {
         while let Ok(news) = self.news.try_recv() {
             match news {
-                News::Looked(found, games) => {
+                News::GotSmooth(end) => self.got_smooth(end),
+                News::SmoothGone(end) => self.smooth_gone(end),
+                News::Looked(found, games, smooth) => {
                     self.looked(found);
+                    self.smooth.here = smooth;
                     self.games = games;
                 }
                 News::Offers(offers) => self.offered(offers),
@@ -564,7 +575,7 @@ impl App {
 
     /// Whether a new version of Kit can take over: not while it's getting, removing or copying anything, or looking at what's there.
     fn is_free(&self) -> bool {
-        self.getting.is_empty() && self.removing.is_empty() && self.keeping.copying.is_none() && self.keeping.going_back.is_none() && self.busy.load(Relaxed) == 0
+        self.getting.is_empty() && self.removing.is_empty() && !self.smooth.is_changing() && self.keeping.copying.is_none() && self.keeping.going_back.is_none() && self.busy.load(Relaxed) == 0
     }
 
     /// Windows, or someone with Alt and F4, wants the window gone. The program stays.
@@ -694,7 +705,7 @@ impl App {
 
     fn put_away(&mut self) {
         (self.had_focus, self.open) = (false, false);
-        self.first.film = None;
+        (self.first.film, self.smooth.film) = (None, None);
         self.updates.seen();
         self.machine.rest();
     }

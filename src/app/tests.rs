@@ -5,6 +5,8 @@ use super::*;
 use eframe::egui::{Event as E, RawInput, Shape};
 use kit::machine::MadeUp;
 use std::fs;
+use kit::smooth;
+use super::film::Pick;
 use window::{Section, View};
 
 pub struct Screen {
@@ -190,25 +192,25 @@ fn the_popup_says_what_matters() {
 
 #[test]
 fn nothing_moves_once_it_has_settled() {
-    for screen in [popup(), window(Section::Apps, View::All), window(Section::Backup, View::All), window(Section::Settings, View::All), window(Section::About, View::All), window(Section::Apps, View::One(Tool::Snap)), window(Section::Backup, View::Copies(Tool::Clips)), window(Section::Backup, View::Where)] {
+    for screen in [popup(), window(Section::Apps, View::All), window(Section::Backup, View::All), window(Section::Settings, View::All), window(Section::About, View::All), window(Section::Apps, View::One(Tool::Snap)), window(Section::Backup, View::Copies(Tool::Clips)), window(Section::Backup, View::Where), smooth_there()] {
         assert!(screen.delay > Duration::from_secs(60), "{:?} {:?}", screen.delay, screen.words());
     }
 }
 
-fn film(screen: &Screen) -> Tool { screen.app.first.film.as_ref().unwrap().tool }
+fn film(screen: &Screen) -> Pick { screen.app.first.film.as_ref().unwrap().of }
 
 #[test]
 fn the_first_page_plays_the_app_thats_pointed_at() {
     let mut screen = window(Section::Apps, View::Welcome);
-    assert!(film(&screen) == Tool::Stash && screen.delay < Duration::from_millis(900));
+    assert!(film(&screen) == Pick::App(Tool::Stash) && screen.delay < Duration::from_millis(900));
     screen.point(screen.place("Scenes"));
-    assert!(film(&screen) == Tool::Scenes);
+    assert!(film(&screen) == Pick::App(Tool::Scenes));
     // It starts over for as long as it's pointed at. Without that, the next one follows.
     screen.wait(12.0);
-    assert!(film(&screen) == Tool::Scenes);
+    assert!(film(&screen) == Pick::App(Tool::Scenes));
     screen.point(pos2(600.0, 100.0));
     screen.wait(9.0);
-    assert!(film(&screen) == Tool::Tidy);
+    assert!(film(&screen) == Pick::App(Tool::Tidy));
     screen.app.close();
     assert!(screen.app.first.film.is_none());
 }
@@ -217,9 +219,9 @@ fn the_first_page_plays_the_app_thats_pointed_at() {
 fn the_film_follows_the_pointer_also_with_the_keyboard_elsewhere() {
     let mut screen = window(Section::Apps, View::Welcome);
     for _ in 0..8 { screen.key(Key::Tab); }
-    assert!(film(&screen) != Tool::Swap && film(&screen) != Tool::Stash);
+    assert!(film(&screen) != Pick::App(Tool::Swap) && film(&screen) != Pick::App(Tool::Stash));
     screen.point(screen.place("Swap"));
-    assert!(film(&screen) == Tool::Swap);
+    assert!(film(&screen) == Pick::App(Tool::Swap));
 }
 
 #[test]
@@ -228,14 +230,14 @@ fn a_film_stands_still_where_nothing_should_move() {
     screen.app.prefs.still = true;
     screen.window(Section::Apps, View::Welcome);
     screen.wait(12.0);
-    assert!(film(&screen) == Tool::Stash && screen.delay > Duration::from_secs(60), "{:?}", screen.delay);
+    assert!(film(&screen) == Pick::App(Tool::Stash) && screen.delay > Duration::from_secs(60), "{:?}", screen.delay);
 }
 
 #[test]
 fn every_app_has_a_film() {
     use image::AnimationDecoder;
-    for tool in Tool::ALL {
-        let frames = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(tool.film())).unwrap().into_frames().collect_frames().unwrap();
+    for (tool, film) in Tool::ALL.into_iter().map(|tool| (tool.name(), tool.film())).chain([(smooth::NAME, smooth::film())]) {
+        let frames = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(film)).unwrap().into_frames().collect_frames().unwrap();
         let long: f64 = frames.iter().map(|frame| { let (parts, of) = frame.delay().numer_denom_ms(); f64::from(parts) / f64::from(of) / 1000.0 }).sum();
         assert!(frames.len() > 60 && (6.0..17.0).contains(&long) && frames[0].buffer().dimensions() == (760, 432), "{tool:?} {} {long}", frames.len());
     }
@@ -909,7 +911,7 @@ fn escape_goes_back_one_step_at_a_time() {
 
 #[test]
 fn everything_fits_its_page() {
-    for (section, view) in [(Section::Apps, View::All), (Section::Backup, View::All), (Section::Settings, View::All), (Section::Apps, View::One(Tool::Scenes)), (Section::Backup, View::Copies(Tool::Scenes)), (Section::Backup, View::Where), (Section::Apps, View::Welcome)] {
+    for (section, view) in [(Section::Apps, View::All), (Section::Backup, View::All), (Section::Settings, View::All), (Section::Apps, View::One(Tool::Scenes)), (Section::Backup, View::Copies(Tool::Scenes)), (Section::Backup, View::Where), (Section::Apps, View::Welcome), (Section::Apps, View::Smooth)] {
         let screen = window(section, view);
         for (words, rect) in &screen.texts { assert!(rect.right() <= WINDOW.x - 8.0 && rect.left() >= 8.0, "{words} {rect:?}") }
     }
@@ -1051,4 +1053,98 @@ fn a_new_kit_waits_until_its_done() {
     s.app.keeping.going_back = None;
     s.app.busy.fetch_add(1, Relaxed);
     assert!(!s.app.is_free());
+}
+
+fn smooth_there() -> Screen {
+    let mut screen = kept(1.0, 1);
+    screen.pc.get_smooth(&Progress::default()).unwrap();
+    screen.window(Section::Apps, View::Smooth);
+    screen
+}
+
+/// In the middle of the button in the row of Smooth.
+fn smooths_button(screen: &Screen) -> Pos2 { pos2(WINDOW.x - 24.0 - 54.0, screen.place(smooth::NAME).y + 9.0) }
+
+#[test]
+fn smooth_is_got_opened_and_goes_when_it_says_so() {
+    let mut screen = window(Section::Apps, View::All);
+    assert!(screen.has(smooth::NAME) && screen.has("Get") && !screen.has(smooth::CREDIT), "{:?}", screen.words());
+    screen.click(smooths_button(&screen));
+    assert!(screen.has("Smooth is ready") && screen.has("0.6.0") && !screen.has("Get"), "{:?}", screen.words());
+    assert_eq!(done(&screen), ["get Smooth"]);
+    assert!(!screen.pc.smooth().unwrap().along, "only if it was asked");
+    screen.press(smooth::NAME);
+    assert_eq!(screen.app.panel.as_ref().unwrap().view, View::Smooth);
+    assert!(screen.has("Version 0.6.0") && screen.has(smooth::CREDIT));
+    screen.press("Start with Windows");
+    assert!(screen.pc.smooth().unwrap().along);
+    // It asks by itself. After a no it's still there.
+    screen.pc.goes.store(false, Relaxed);
+    screen.press("Remove");
+    assert!(screen.pc.smooth().is_some() && screen.has("Remove") && !screen.has("Smooth is gone"));
+    screen.pc.goes.store(true, Relaxed);
+    screen.press("Remove");
+    assert!(screen.has("Smooth is gone") && screen.has("Get") && !screen.has("Remove"), "{:?}", screen.words());
+    screen.press(smooth::CREDIT);
+    assert_eq!(done(&screen).last().unwrap(), &format!("page {}", smooth::PAGE));
+    screen.key(Key::Escape);
+    assert_eq!(screen.app.panel.as_ref().unwrap().view, View::All);
+}
+
+#[test]
+fn someones_own_smooth_is_left_as_it_is() {
+    let mut screen = kept(1.0, 1);
+    let own = Found { exe: screen.pc.home.join("Documents").join("Smooth").join("smooth.exe"), version: "0.5.0".into(), along: true };
+    *screen.pc.smooth.lock().unwrap() = Some(own.clone());
+    screen.window(Section::Apps, View::All);
+    // Nothing newer is ever offered, not even with everything else.
+    screen.app.check(true);
+    screen.settle();
+    assert!(screen.has("0.5.0") && !screen.app.updates().is_empty());
+    screen.app.fetch_all();
+    screen.app.fetch_smooth(true);
+    screen.settle();
+    assert_eq!(screen.pc.smooth(), Some(own));
+    screen.press(smooth::NAME);
+    assert!(screen.has("Version 0.5.0") && screen.has("Open") && !screen.has("Remove"), "{:?}", screen.words());
+    screen.press("Open");
+    assert!(done(&screen).contains(&"open smooth".to_owned()) && screen.app.panel.is_none());
+}
+
+#[test]
+fn smooth_only_comes_if_its_ticked() {
+    for ticked in [false, true] {
+        let mut screen = Screen::new(1.0);
+        screen.app.prefs.started = false;
+        screen.pc.apps.lock().unwrap().remove(&Tool::Scenes);
+        screen.app.welcome = true;
+        screen.open(false);
+        screen.settle();
+        assert!(screen.has("Get 1 app"), "{:?}", screen.words());
+        screen.point(screen.place(smooth::NAME));
+        assert!(film(&screen) == Pick::Smooth);
+        if ticked { screen.press(smooth::NAME) }
+        screen.press(if ticked { "Get 2 apps" } else { "Get 1 app" });
+        assert_eq!(screen.pc.smooth().map(|found| found.along), ticked.then_some(true));
+    }
+}
+
+#[test]
+fn smooth_isnt_offered_where_it_cant_run() {
+    let mut screen = kept(1.0, 1);
+    (screen.app.smooth.takes, screen.app.smooth.here) = (false, None);
+    screen.pc.old.store(true, Relaxed);
+    for view in [View::All, View::Welcome] {
+        screen.window(Section::Apps, view);
+        assert!(screen.has("Snap") && !screen.has(smooth::NAME), "{:?}", screen.words());
+    }
+}
+
+#[test]
+fn it_says_why_smooth_didnt_come() {
+    let mut screen = window(Section::Apps, View::Smooth);
+    *screen.pc.unsigned.lock().unwrap() = Tool::ALL.into();
+    screen.press("Get");
+    assert!(screen.has("Smooth: No internet") && screen.has("Get"), "{:?}", screen.words());
+    assert!(!screen.app.smooth.is_changing() && screen.app.is_free());
 }
