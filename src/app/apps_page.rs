@@ -21,7 +21,102 @@ pub(super) fn far(ui: &egui::Ui, rect: Rect, name: &str, progress: &Progress) {
     }
 }
 
+/// What the button at the top of the list says. What came of pressing it is said there too, and not beside it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) enum Face {
+    #[default]
+    Nothing,
+    Check,
+    Checking,
+    All,
+    Says(String, bool),
+}
+
+impl Face {
+    fn words(&self) -> &str {
+        match self {
+            Self::Nothing | Self::Checking => "",
+            Self::Check => "Check for updates",
+            Self::All => "Update all",
+            Self::Says(words, _) => words,
+        }
+    }
+
+    fn layout(&self, painter: &Painter) -> std::sync::Arc<egui::Galley> {
+        let ink = match self { Self::All => Color32::WHITE, Self::Says(_, true) => WARM, _ => TEXT };
+        // Some of what can go wrong takes two lines.
+        let mut job = egui::text::LayoutJob::simple(self.words().to_owned(), bold(13.5), ink, 440.0);
+        job.halign = egui::Align::Center;
+        painter.layout_job(job)
+    }
+
+    fn draw(&self, ui: &egui::Ui, middle: Pos2, there: f32) {
+        if there <= 0.0 { return }
+        let mut ui = part(ui, ui.clip_rect());
+        ui.multiply_opacity(there);
+        if *self == Self::Checking { return spinner(&ui, middle, 20.0, TEXT) }
+        let (ctx, words) = (ui.ctx(), self.layout(ui.painter()));
+        // Its left edge is on a whole dot, not its middle.
+        let half = words.size().x / 2.0;
+        ui.painter().galley(pos2(motion::near(ctx, middle.x - half) + half, motion::near(ctx, middle.y - words.size().y / 2.0)), words, TEXT);
+    }
+}
+
 impl App {
+    /// The button at the top of the list, which ends at `end`. It says for a moment what came of it, and is a button again.
+    fn corner(&mut self, ui: &egui::Ui, end: Pos2) {
+        let ctx = ui.ctx();
+        let face = if let Some((toast, _)) = self.toast_now(ctx) {
+            Face::Says(toast.words.clone(), toast.bad)
+        } else if self.updates().iter().any(|tool| !self.getting.contains_key(tool)) {
+            Face::All
+        } else if self.checking {
+            Face::Checking
+        } else if self.machine.can_get() && self.getting.is_empty() {
+            Face::Check
+        } else {
+            Face::Nothing
+        };
+        let id = Id::unique("corner");
+        if face != self.faces[1] {
+            self.faces.swap(0, 1);
+            self.faces[1] = face;
+            motion::begin(ctx, id);
+        }
+        let [before, face] = &self.faces;
+        // First the old words go, then the new ones come.
+        let gone = motion::run(ctx, id, 0.08 + motion::SMOOTH);
+        let (old, new) = gone.map_or((0.0, 1.0), |gone| ((1.0 - gone / 0.1).max(0.0), motion::ease((gone - 0.08) / motion::SMOOTH)));
+        // It keeps its size while it's checking, or while it goes.
+        let sized = match face { Face::Checking => &Face::Check, Face::Nothing => before, _ => face };
+        let size = sized.layout(ui.painter()).size();
+        if *before == Face::Nothing {
+            motion::jump(ctx, id.with("wide"), size.x);
+            motion::jump(ctx, id.with("high"), size.y);
+        }
+        let (wide, high) = (motion::follow(ctx, id.with("wide"), size.x, motion::SMOOTH), motion::follow(ctx, id.with("high"), size.y, motion::SMOOTH));
+        let rect = Rect::from_center_size(end - vec2(wide / 2.0 + 17.0, 0.0), vec2(wide + 34.0, (high + 13.0).max(30.0)));
+
+        // The same one the whole time, so that the keyboard stays on it. What it turns into can't be pressed before it can be read.
+        let can = matches!(face, Face::Check | Face::All) && gone.is_none();
+        let answer = ui.interact(rect, id, if *face == Face::Nothing { Sense::hover() } else { Sense::click() });
+        answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, can, if *face == Face::Checking { "Checking" } else { face.words() }));
+        let lit = motion::turn(ctx, id.with("near"), can && (answer.hovered() || answer.has_focus()), motion::QUICK);
+        let down = motion::turn(ctx, id.with("down"), can && answer.is_pointer_button_down_on(), 0.08);
+        let blue = motion::turn(ctx, id.with("blue"), *face == Face::All, motion::SMOOTH);
+        let there = motion::turn(ctx, id.with("there"), *face != Face::Nothing, motion::QUICK);
+        if there > 0.0 {
+            let mut pill = part(ui, rect.expand(3.0));
+            pill.multiply_opacity(there);
+            let fill = white((26.0 + 14.0 * lit) as u8).lerp_to_gamma(BLUE.lerp_to_gamma(Color32::WHITE, 0.14 * lit), blue);
+            pill.painter().rect_filled(rect.shrink(down), round(15.0), fill);
+            if can { focused(pill.painter(), rect.shrink(down).expand(2.0), 17.0, &answer) }
+            before.draw(&pill, rect.center(), old);
+            face.draw(&pill, rect.center(), new);
+        }
+        if can && answer.clicked() { if *face == Face::All { self.fetch_all() } else { self.check(true) } }
+    }
+
     /// What an app needs most, on a button that fills `rect`: getting it, a new version, or opening it.
     pub(super) fn deed(&mut self, ui: &egui::Ui, rect: Rect, tool: Tool) {
         if let Some(progress) = self.getting.get(&tool) { return far(ui, rect, tool.name(), progress) }
@@ -40,15 +135,7 @@ impl App {
         title(ui, room, "Apps");
         // Beside the button that closes the window.
         let end = pos2(room.right() - 34.0, 33.0);
-        if self.updates().iter().any(|tool| !self.getting.contains_key(tool)) {
-            let wide = button_width(ui, "Update all", false);
-            if button(ui, Rect::from_min_size(end - vec2(wide, 15.0), vec2(wide, 30.0)), Id::unique("update all"), "Update all", None, Kind::Blue, true) { self.fetch_all() }
-        } else if self.checking {
-            spinner(ui, end - vec2(15.0, 0.0), 22.0, TEXT);
-        } else if self.machine.can_get() && self.getting.is_empty() {
-            let wide = button_width(ui, "Check for updates", false);
-            if button(ui, Rect::from_min_size(end - vec2(wide, 15.0), vec2(wide, 30.0)), Id::unique("check"), "Check for updates", None, Kind::Quiet, true) { self.check(true) }
-        }
+        self.corner(ui, end);
         let more = self.offers_smooth();
         let high = if more { LESS } else { ROW };
         let list = Rect::from_min_size(pos2(room.left(), TOP), vec2(room.width(), 8.0 * high + 8.0));

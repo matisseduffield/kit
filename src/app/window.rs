@@ -153,7 +153,8 @@ impl App {
         }
         let close = pos2(all.right() - 28.0, 33.0);
         if icon_button(ui, close, 30.0, Icon::Cross, "Close").clicked() || ctx.input(|i| i.key_pressed(Key::Escape)) && !self.step_back() { self.close() }
-        self.draw_toast(ui, room, true);
+        // The list of the apps has a place of its own for it.
+        if (section, view) != (Section::Apps, View::All) { self.draw_toast(ui, room, true) }
     }
 
     /// Escape takes back what was asked or gone into first. False if there was nothing.

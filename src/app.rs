@@ -144,6 +144,8 @@ pub struct App {
     entering: Option<f32>,
     panel: Option<window::Panel>,
     toast: Option<Toast>,
+    /// What the button at the top of the list said before, and what it says now.
+    faces: [apps_page::Face; 2],
     along: bool,
     /// Whether the first pages open as soon as the popup has been drawn once.
     welcome: bool,
@@ -264,6 +266,7 @@ impl App {
             entering: None,
             panel: None,
             toast: None,
+            faces: Default::default(),
             along: false,
             welcome: false,
             unseen: true,
@@ -703,12 +706,19 @@ impl App {
     }
 
     /// At the bottom of the popup, and beside the title of the big window.
-    fn draw_toast(&mut self, ui: &egui::Ui, area: Rect, up: bool) {
-        if !self.open || self.unseen { return }
+    /// What there is to say, and for how many seconds it's been there. It counts from when it's first seen.
+    fn toast_now(&mut self, ctx: &egui::Context) -> Option<(&Toast, f32)> {
+        if !self.open || self.unseen { return None }
         self.toast = self.toast.take().filter(|toast| !toast.is_over());
-        let Some(toast) = &mut self.toast else { return };
+        let toast = self.toast.as_mut()?;
         let (long, gone) = (toast.long(), toast.since.get_or_insert_with(Instant::now).elapsed().as_secs_f32());
-        ui.ctx().request_repaint_after(Duration::from_secs_f32((long - 0.2 - gone).max(0.016)));
+        ctx.request_repaint_after(Duration::from_secs_f32((long - 0.2 - gone).max(0.016)));
+        Some((toast, gone))
+    }
+
+    fn draw_toast(&mut self, ui: &egui::Ui, area: Rect, up: bool) {
+        let Some((toast, gone)) = self.toast_now(ui.ctx()) else { return };
+        let long = toast.long();
         let there = if motion::calm() { 1.0 } else { motion::ease(gone / 0.14).min((long - gone) / 0.2).clamp(0.0, 1.0) };
         let mut painter = ui.painter().clone();
         painter.multiply_opacity(there);

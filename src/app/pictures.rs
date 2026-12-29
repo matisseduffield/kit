@@ -179,6 +179,31 @@ fn pictures() {
             screen.app.prefs.stays.push(Tool::Charge);
             screen.wait(0.6);
             save("b5 stays", &screen);
+            // The button at the top of the list, from being pressed to being one again.
+            let mut screen = kept(2.0, 9);
+            for newer in screen.pc.newest.lock().unwrap().values_mut() { newer.version = "0.0.1".into() }
+            screen.window(Section::Apps, View::All);
+            screen.point(screen.place("Check for updates"));
+            save("b9 corner 0", &screen);
+            screen.app.checking = true;
+            screen.wait(0.5);
+            save("b9 corner 1", &screen);
+            screen.app.checking = false;
+            screen.app.say("Everything is up to date");
+            for at in 2..6 {
+                screen.wait(0.08);
+                save(&format!("b9 corner {at}"), &screen);
+            }
+            screen.wait(0.5);
+            save("b9 corner 6", &screen);
+            screen.app.toast = None;
+            for at in 7..11 {
+                screen.wait(0.08);
+                save(&format!("b9 corner {at}"), &screen);
+            }
+            screen.app.say_bad("Charge: It’s only on its web page for now, and this goes on for longer than fits in one line");
+            screen.wait(0.6);
+            save("b9 corner trouble", &screen);
         });
         s.spawn(|| {
             let mut screen = kept(2.0, 9);

@@ -78,7 +78,7 @@ impl Screen {
 
     pub fn frame(&mut self, events: Vec<E>) {
         self.time += 1.0 / 60.0;
-        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size())), time: Some(self.time), events, ..Default::default() };
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size())), time: Some(self.time), events, focused: false, ..Default::default() };
         let view = input.viewports.entry(input.viewport_id).or_default();
         (view.focused, view.native_pixels_per_point) = (Some(true), Some(self.scale));
         eframe::App::raw_input_hook(&mut self.app, &self.ctx.clone(), &mut input);
@@ -116,6 +116,16 @@ impl Screen {
     /// The last one that says so: a page is drawn after the sidebar.
     pub fn place(&self, words: &str) -> Pos2 {
         self.texts.iter().rfind(|(t, _)| t == words).unwrap_or_else(|| panic!("{words} isn't in {:?}", self.words())).1.center()
+    }
+
+    /// Until what's said for a moment is gone.
+    pub fn hush(&mut self) {
+        while let Some(toast) = &self.app.toast {
+            assert!(toast.since.is_some_and(|since| since.elapsed() < Duration::from_secs(20)), "it stays: {}", toast.words);
+            std::thread::sleep(Duration::from_millis(50));
+            self.frame(Vec::new());
+        }
+        self.settle();
     }
 
     pub fn press(&mut self, words: &str) {
@@ -427,8 +437,45 @@ fn a_new_version_is_only_got_when_its_asked_for() {
     let done = done(&screen);
     for wanted in ["get Charge", "start Charge", "get Snap", "start Snap"] { assert!(done.contains(&wanted.to_owned()), "{done:?}") }
     assert!(!screen.has("Update") && screen.has("0.4.0") && screen.has("0.3.3"));
+    screen.hush();
     screen.press("Check for updates");
     assert!(screen.has("Everything is up to date"));
+}
+
+#[test]
+fn what_came_of_checking_is_said_by_the_button_and_nowhere_else() {
+    let mut screen = window(Section::Apps, View::All);
+    for newer in screen.pc.newest.lock().unwrap().values_mut() { newer.version = "0.0.1".into() }
+    let right = |screen: &Screen, words: &str| screen.texts.iter().filter(|(t, _)| t == words).map(|(_, at)| at.right()).collect::<Vec<_>>();
+    let button = right(&screen, "Check for updates");
+    screen.press("Check for updates");
+    assert!(screen.app.updates().is_empty());
+    assert!(screen.has("Everything is up to date") && !screen.has("Check for updates"), "{:?}", screen.words());
+    // Once, and where the button was.
+    let said = right(&screen, "Everything is up to date");
+    assert!(said.len() == 1 && (said[0] - button[0]).abs() < 1.5, "{said:?} {button:?}");
+    // It's no button while it says so.
+    let at = screen.place("Everything is up to date");
+    screen.click(at);
+    assert!(!screen.app.checking && screen.has("Everything is up to date"));
+    screen.hush();
+    assert!(screen.has("Check for updates") && !screen.has("Everything is up to date") && right(&screen, "Check for updates") == button);
+    assert!(screen.delay > Duration::from_secs(60), "and then nothing moves");
+}
+
+#[test]
+fn update_all_isnt_pressed_by_a_second_click_on_checking() {
+    let mut screen = window(Section::Apps, View::All);
+    let at = screen.place("Check for updates");
+    screen.point(at);
+    let press = |screen: &mut Screen| for pressed in [true, false] {
+        screen.frame(vec![E::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    };
+    press(&mut screen);
+    while screen.app.checking { screen.frame(Vec::new()); }
+    press(&mut screen);
+    screen.settle();
+    assert!(done(&screen).is_empty() && screen.has("Update all"), "{:?}", done(&screen));
 }
 
 #[test]
@@ -440,7 +487,9 @@ fn what_couldnt_be_checked_is_said_and_not_forgotten() {
     *screen.pc.silent.lock().unwrap() = vec![Tool::Charge, Tool::Mixer];
     screen.app.check(true);
     screen.settle();
-    assert!(screen.has("2 apps couldn’t be checked") && screen.has("Update all"), "{:?}", screen.words());
+    assert!(screen.has("2 apps couldn’t be checked") && !screen.has("Update all"), "{:?}", screen.words());
+    screen.hush();
+    assert!(screen.has("Update all"));
     assert_eq!((screen.app.updates(), screen.app.prefs.checked), (vec![Tool::Charge, Tool::Snap], checked));
 }
 
