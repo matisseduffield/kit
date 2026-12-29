@@ -25,6 +25,9 @@ pub struct Keeps {
     pub pool: Option<&'static str>,
     /// Those of the above that only open for this person on this PC, the folder too.
     pub tied: &'static [&'static str],
+    /// One that has to be from the same moment as the first. If a copy has none, the present one goes when that copy is put back:
+    /// `step.dat` is what Stash and a phone both know, and with a newer one Stash would undo the going back.
+    pub pair: Option<&'static str>,
 }
 
 impl App {
@@ -86,16 +89,16 @@ impl App {
     }
 
     pub fn keeps(self) -> Keeps {
-        let plain = |files| Keeps { files, pool: None, tied: &[] };
+        let plain = |files| Keeps { files, pool: None, tied: &[], pair: None };
         match self {
-            Self::Stash => plain(&["vault.dat", "settings.json"]),
+            Self::Stash => Keeps { pair: Some("step.dat"), ..plain(&["vault.dat", "step.dat", "settings.json"]) },
             Self::Swap => plain(&["accounts.dat", "settings.json"]),
-            Self::Charge => plain(&["charge.json"]),
+            Self::Charge => plain(&["charge.json", "settings.json"]),
             Self::Mixer => plain(&["mixer.json"]),
-            Self::Clips => Keeps { files: &["clips.dat", "settings.json"], pool: Some("pictures"), tied: &["clips.dat", "pictures"] },
+            Self::Clips => Keeps { files: &["clips.dat", "settings.json"], pool: Some("pictures"), tied: &["clips.dat", "pictures"], pair: None },
             Self::Scenes => plain(&["scenes.json"]),
             Self::Tidy => plain(&["settings.json", "backup.json"]),
-            Self::Snap => Keeps { files: &["settings.json", "shots.json", "places.key"], pool: None, tied: &["places.key"] },
+            Self::Snap => Keeps { files: &["settings.json", "shots.json", "places.key"], pool: None, tied: &["places.key"], pair: None },
         }
     }
 

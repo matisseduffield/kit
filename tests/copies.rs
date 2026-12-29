@@ -46,7 +46,7 @@ fn the_key_that_opens_stash_without_a_password_is_never_copied() {
     let bench = Bench::new();
     fs::write(bench.file(App::Stash, "this-pc.key"), "secret").unwrap();
     bench.copy(App::Stash, NOW).unwrap();
-    assert_eq!(below(&bench.copies(App::Stash)[0].path), ["copy.json", "settings.json", "vault.dat"]);
+    assert_eq!(below(&bench.copies(App::Stash)[0].path), ["copy.json", "settings.json", "step.dat", "vault.dat"]);
 }
 
 #[test]
@@ -301,6 +301,26 @@ fn a_copy_that_went_bad_is_not_what_an_undo_relies_on() {
 }
 
 #[test]
+fn what_stash_shares_with_a_phone_is_from_the_same_moment() {
+    let bench = Bench::new();
+    let (vault, step) = (bench.file(App::Stash, "vault.dat"), bench.file(App::Stash, "step.dat"));
+    let linked = fs::read(&step).unwrap();
+    // The first copy is from before there was a phone.
+    fs::remove_file(&step).unwrap();
+    bench.copy(App::Stash, NOW).unwrap();
+    let old = fs::read(&vault).unwrap();
+    bench.pc.change(App::Stash, 5);
+    fs::write(&step, &linked).unwrap();
+    bench.copy(App::Stash, NOW + HOUR).unwrap();
+    let copies = bench.copies(App::Stash);
+    backup::put_back(App::Stash, &copies[1], &bench.pc.keeps(App::Stash), None).unwrap();
+    assert!(fs::read(&vault).unwrap() == old && !step.exists());
+    // And forward again.
+    backup::put_back(App::Stash, &copies[0], &bench.pc.keeps(App::Stash), None).unwrap();
+    assert!(fs::read(&vault).unwrap() != old && fs::read(&step).unwrap() == linked);
+}
+
+#[test]
 fn stamps_and_versions_are_read() {
     assert_eq!(stamp(NOW), "2026-12-26 15.46.52");
     assert_eq!(read_stamp(&stamp(NOW)), Some(NOW));
@@ -439,4 +459,28 @@ fn later_only_what_was_locked_comes_back() {
     assert_eq!(backup::put_back(App::Snap, &copy, &new.keeps(App::Snap), Some(&Moving { key: &here.key, guard: &new, only: true })), Ok(Back::default()));
     assert_eq!(fs::read(new.keeps(App::Snap).join("settings.json")).unwrap(), changed);
     assert_eq!(new.unlock_with(b"", &fs::read(new.keeps(App::Snap).join("places.key")).unwrap()), bench.pc.unlock_with(b"", &fs::read(bench.file(App::Snap, "places.key")).unwrap()));
+}
+
+#[test]
+fn what_was_chosen_in_charge_comes_back_with_the_levels() {
+    let bench = Bench::new();
+    let (levels, chosen) = (bench.file(App::Charge, "charge.json"), bench.file(App::Charge, "settings.json"));
+    fs::write(&levels, r#"{"mouse":72}"#).unwrap();
+    // Copies from before Kit 0.5.1 have only the levels.
+    fs::remove_file(&chosen).unwrap();
+    bench.copy(App::Charge, NOW).unwrap();
+    fs::write(&chosen, r#"{"low_at":30}"#).unwrap();
+    assert!(bench.copy(App::Charge, NOW + HOUR).unwrap().new, "a choice alone is worth a copy");
+    fs::write(&chosen, r#"{"low_at":10}"#).unwrap();
+    let copies = bench.copies(App::Charge);
+    let find = |at: i64| copies.iter().find(|copy| copy.at == at).unwrap();
+    backup::put_back(App::Charge, find(NOW), &bench.pc.keeps(App::Charge), None).unwrap();
+    assert_eq!(fs::read_to_string(&chosen).unwrap(), r#"{"low_at":10}"#, "an older copy says nothing about it, so it stays");
+    backup::put_back(App::Charge, find(NOW + HOUR), &bench.pc.keeps(App::Charge), None).unwrap();
+    assert_eq!(fs::read_to_string(&chosen).unwrap(), r#"{"low_at":30}"#);
+    // And on another PC.
+    let new = other_pc();
+    let copy = moving::olds(&bench.pc.google(), None)[0].copies(App::Charge).remove(0);
+    backup::put_back(App::Charge, &copy, &new.keeps(App::Charge), None).unwrap();
+    assert_eq!(fs::read_to_string(new.keeps(App::Charge).join("settings.json")).unwrap(), r#"{"low_at":30}"#);
 }

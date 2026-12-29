@@ -204,6 +204,13 @@ fn process_of(window: HWND) -> Option<Running> {
     }
 }
 
+/// Whether what's typed goes to one of Kit's windows.
+pub fn has_keyboard() -> bool {
+    let mut id = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut id) };
+    id == std::process::id()
+}
+
 /// The window of an app's icon, which is there for as long as it runs.
 fn window(app: App) -> Option<HWND> {
     let window = unsafe { FindWindowW(wide(&format!("{}Tray", app.name())).as_ptr(), null()) };

@@ -332,7 +332,7 @@ pub struct Back {
 /// checked before anything's written, and if writing one file fails then the others are as they were. Whatever else is in that
 /// folder stays. With the key of the PC that a copy is from, what was locked to that one is locked to this one instead.
 pub fn put_back(app: App, copy: &Copy, to: &Path, moving: Option<&Moving>) -> Result<Back, String> {
-    let Keeps { files, pool: shared, tied } = app.keeps();
+    let Keeps { files, pool: shared, tied, pair } = app.keeps();
     let about = about(&copy.path).ok_or("That copy can’t be read")?;
     let secret = moving.filter(|_| copy.from.is_some()).and_then(|with| Some((moving::secret(app, &copy.path, with.key)?, with.guard)));
     let opens = |name: &str| copy.from.is_none() || !tied.contains(&name) || secret.is_some();
@@ -363,10 +363,17 @@ pub fn put_back(app: App, copy: &Copy, to: &Path, moving: Option<&Moving>) -> Re
             }
         }
     }
-    let mut before: Vec<(&PathBuf, Option<Vec<u8>>)> = vec![];
-    for (path, _) in &ready { before.push((path, read(path).map_err(|_| format!("Close {} first", app.name()))?)) }
+    // How it is now was copied before this, that one too.
+    let leaves = pair.filter(|name| about.files.iter().any(|part| part.name == files[0]) && !about.files.iter().any(|part| part.name == **name)).map(|name| to.join(name)).filter(|path| path.exists());
+    let mut before: Vec<(PathBuf, Option<Vec<u8>>)> = vec![];
+    for path in ready.iter().map(|(path, _)| path.clone()).chain(leaves.clone()) {
+        let was = read(&path).map_err(|_| format!("Close {} first", app.name()))?;
+        before.push((path, was));
+    }
+    let ready: Vec<_> = ready.into_iter().map(|(path, bytes)| (path, Some(bytes))).chain(leaves.map(|path| (path, None))).collect();
     for (at, (path, bytes)) in ready.iter().enumerate() {
-        if let Err(why) = disk::write(path, bytes) {
+        let done = match bytes { Some(bytes) => disk::write(path, bytes), None => fs::remove_file(path).map_err(|_| format!("Close {} first", app.name())) };
+        if let Err(why) = done {
             for (path, was) in &before[..at] {
                 let _ = match was { Some(was) => disk::write(path, was), None => fs::remove_file(path).map_err(|why| why.to_string()) };
             }

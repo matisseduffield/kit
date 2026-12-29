@@ -25,6 +25,8 @@ Going back always asks. It stops the app, copies how it is now, checks the older
 
 Stash can keep its codes unlocked on one PC with a file called `this-pc.key`. Kit never copies that one.
 
+Once a phone is linked, Stash has a second locked file, `step.dat`, with what both know. It's copied and put back together with `vault.dat`. If an older copy has none, the present one goes (it's in the copy of how it is now), as Stash would undo the going back with it. Then the phone has to be linked again.
+
 ## Moving to a new PC
 
 On the old one, **Backup > Moving to a new PC** asks for a moving password. On the new one Kit finds the copies on its first page, in Google Drive, OneDrive or on another drive, or where someone points it. **Bring it all back** puts back what each app kept, gets the app, and lets it start with Windows if it did before. Stash and Swap come first, and the moving password is asked for last, so it can be kept in Stash. Without it everything else still comes, and Clips' history can follow later. Whatever is on the new PC already is copied before anything takes its place, and nothing is taken off the old one.

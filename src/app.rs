@@ -788,6 +788,14 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) { self.draw(ui) }
 
+    /// A window doesn't always say that it got the keyboard, such as when it had it before anyone listened. Then a box takes what's
+    /// typed, but nothing shows that it does. So Windows is asked.
+    fn raw_input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        input.focused |= input.viewport().focused == Some(true);
+        #[cfg(windows)]
+        if !cfg!(test) && input.viewport().visible() != Some(false) { input.focused |= kit::win::has_keyboard() }
+    }
+
     fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] { [0.0; 4] }
 }
 

@@ -78,9 +78,10 @@ impl Screen {
 
     pub fn frame(&mut self, events: Vec<E>) {
         self.time += 1.0 / 60.0;
-        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size())), time: Some(self.time), events, focused: true, ..Default::default() };
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size())), time: Some(self.time), events, ..Default::default() };
         let view = input.viewports.entry(input.viewport_id).or_default();
         (view.focused, view.native_pixels_per_point) = (Some(true), Some(self.scale));
+        eframe::App::raw_input_hook(&mut self.app, &self.ctx.clone(), &mut input);
         self.app.take_events();
         let out = self.ctx.clone().run_ui(input, |ui| self.app.draw(ui));
         self.delay = out.viewport_output.values().map(|v| v.repaint_delay).min().unwrap_or(Duration::MAX);
@@ -1220,6 +1221,7 @@ fn everything_comes_back_on_a_new_pc() {
     let here = |screen: &Screen| { let mut all: Vec<Tool> = screen.pc.apps.lock().unwrap().keys().copied().collect(); all.sort(); all };
     assert_eq!(here(&screen), [Tool::Stash, Tool::Swap, Tool::Charge, Tool::Mixer, Tool::Scenes, Tool::Tidy]);
     assert!(screen.pc.keeps(Tool::Stash).join("vault.dat").is_file() && history(&screen).is_none());
+    assert!(screen.ctx.read_response(Id::unique(("password", "moving"))).unwrap().has_focus(), "it shows that it's ready for typing");
     screen.press("Open Stash");
     assert!(done(&screen).contains(&"open Stash".to_owned()) && screen.has("Your moving password"), "this window stays");
     typed(&mut screen, "moving", "tall green kettle");
