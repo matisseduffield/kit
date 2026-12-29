@@ -1,4 +1,4 @@
-use kit::{apps::App, backup::{self, Back, Copy, Done, Trouble}, machine::{Machine, MadeUp, home_of, is_newer}, prefs::{Kind, Place, Prefs, State}, stamp::{read_stamp, stamp, too_many}};
+use kit::{apps::App, backup::{self, Back, Copy, Done, Guard, Moving, Trouble}, machine::{Machine, MadeUp, home_of, is_newer}, moving::{self, Here}, prefs::{Kind, Place, Prefs, State}, stamp::{read_stamp, stamp, too_many}};
 use std::{fs, path::{Path, PathBuf}, sync::atomic::Ordering::Relaxed};
 
 const NOW: i64 = 1_798_300_012;
@@ -57,7 +57,7 @@ fn what_changed_comes_back_and_nothing_else_is_touched() {
         bench.copy(app, NOW).unwrap();
         bench.pc.change(app, 5);
         fs::write(bench.file(app, "something else"), "stays").unwrap();
-        assert_eq!(backup::put_back(app, &bench.copies(app)[0], &bench.pc.keeps(app)), Ok(Back::default()));
+        assert_eq!(backup::put_back(app, &bench.copies(app)[0], &bench.pc.keeps(app), None), Ok(Back::default()));
         for (name, was) in app.keeps().files.iter().zip(was) { assert_eq!(fs::read(bench.file(app, name)).unwrap(), was, "{app:?} {name}") }
         assert_eq!(fs::read_to_string(bench.file(app, "something else")).unwrap(), "stays");
     }
@@ -74,12 +74,12 @@ fn pictures_are_there_once_and_come_back() {
     let own = bench.file(App::Clips, "pictures");
     let whole = fs::read(own.join("00000002")).unwrap();
     fs::remove_dir_all(&own).unwrap();
-    assert_eq!(backup::put_back(App::Clips, &bench.copies(App::Clips)[0], &bench.pc.keeps(App::Clips)), Ok(Back::default()));
+    assert_eq!(backup::put_back(App::Clips, &bench.copies(App::Clips)[0], &bench.pc.keeps(App::Clips), None), Ok(Back::default()));
     assert_eq!(fs::read(own.join("00000002")).unwrap(), whole);
     // One that's damaged in the copy is left out, and said.
     fs::remove_dir_all(&own).unwrap();
     fs::write(pictures.join("00000001"), "short").unwrap();
-    assert_eq!(backup::put_back(App::Clips, &bench.copies(App::Clips)[0], &bench.pc.keeps(App::Clips)).unwrap().missed, 1);
+    assert_eq!(backup::put_back(App::Clips, &bench.copies(App::Clips)[0], &bench.pc.keeps(App::Clips), None).unwrap().missed, 1);
     // The next copy makes it whole again.
     bench.pc.change(App::Clips, 1);
     bench.pc.change(App::Clips, 3);
@@ -150,7 +150,7 @@ fn a_damaged_copy_is_never_put_back() {
     let now = fs::read(bench.file(App::Swap, "accounts.dat")).unwrap();
     let copy = bench.copies(App::Swap).remove(0);
     fs::write(copy.path.join("settings.json"), "{}").unwrap();
-    assert!(backup::put_back(App::Swap, &copy, &bench.pc.keeps(App::Swap)).unwrap_err().contains("damaged"));
+    assert!(backup::put_back(App::Swap, &copy, &bench.pc.keeps(App::Swap), None).unwrap_err().contains("damaged"));
     assert_eq!(fs::read(bench.file(App::Swap, "accounts.dat")).unwrap(), now, "nothing was written before all of it was checked");
     // A copy that isn't whole any more isn't taken for the newest either.
     fs::remove_file(copy.path.join("settings.json")).unwrap();
@@ -166,7 +166,7 @@ fn a_copy_cannot_write_anywhere_else() {
     let list = copy.path.join("copy.json");
     let bad = fs::read_to_string(&list).unwrap().replace("\"settings.json\"", "\"../evil.json\"").replace("\"00000001\"", "\"../../evil\"");
     fs::write(&list, bad).unwrap();
-    backup::put_back(App::Clips, &copy, &bench.pc.keeps(App::Clips)).unwrap();
+    backup::put_back(App::Clips, &copy, &bench.pc.keeps(App::Clips), None).unwrap();
     assert!(!bench.pc.keeps(App::Swap).parent().unwrap().join("evil.json").exists() && !bench.pc.home.join("evil").exists() && !bench.pc.home.join("Roaming/evil").exists());
 }
 
@@ -178,7 +178,7 @@ fn if_one_file_cannot_be_written_the_others_are_as_they_were() {
     let was = fs::read(bench.file(App::Swap, "accounts.dat")).unwrap();
     // Nothing can be written beside the settings, as there's a folder with that name.
     fs::create_dir_all(bench.file(App::Swap, "settings.json.tmp/full")).unwrap();
-    assert!(backup::put_back(App::Swap, &bench.copies(App::Swap)[0], &bench.pc.keeps(App::Swap)).is_err());
+    assert!(backup::put_back(App::Swap, &bench.copies(App::Swap)[0], &bench.pc.keeps(App::Swap), None).is_err());
     assert_eq!(fs::read(bench.file(App::Swap, "accounts.dat")).unwrap(), was);
 }
 
@@ -199,7 +199,7 @@ fn each_pc_and_person_has_a_folder_of_their_own() {
     // Its settings come along, and the history that wouldn't open stays away.
     bench.pc.change(App::Clips, 7);
     let history = fs::read(bench.file(App::Clips, "clips.dat")).unwrap();
-    assert_eq!(backup::put_back(App::Clips, &old, &bench.pc.keeps(App::Clips)), Ok(Back { missed: 0, left_out: true }));
+    assert_eq!(backup::put_back(App::Clips, &old, &bench.pc.keeps(App::Clips), None), Ok(Back { missed: 0, left_out: true }));
     assert_eq!(fs::read(bench.file(App::Clips, "clips.dat")).unwrap(), history);
     assert!(fs::read_to_string(bench.file(App::Clips, "settings.json")).unwrap().contains("\"up\":1"));
     *bench.pc.who.lock().unwrap() = "bob".into();
@@ -312,4 +312,131 @@ fn stamps_and_versions_are_read() {
     let pc = MadeUp::default();
     pc.stubborn.store(true, Relaxed);
     assert!(pc.stop(App::Snap, None).is_err());
+}
+
+// ------------------------------------------------------------ to another PC
+
+/// Another PC with its own Windows, which sees the same place.
+fn other_pc() -> MadeUp {
+    let pc = MadeUp::default();
+    *pc.who.lock().unwrap() = "someone on the new one".into();
+    pc
+}
+
+fn ready(bench: &Bench, password: &str) -> Here {
+    let key = moving::new_key().unwrap();
+    let here = Here { door: moving::door(&key, password).unwrap(), key };
+    for app in App::ALL { assert!(moving::make_ready(app, &bench.home(app), &here, &bench.pc, true)) }
+    fs::write(bench.own.join(moving::DOOR), &here.door).unwrap();
+    here
+}
+
+#[test]
+fn with_the_password_everything_opens_on_another_pc() {
+    let bench = Bench::new();
+    // The first was copied long before there was a password.
+    for app in App::ALL { bench.copy(app, NOW).unwrap(); bench.pc.change(app, 4); bench.copy(app, NOW + HOUR).unwrap(); }
+    ready(&bench, "tall green kettle, 41");
+    let new = other_pc();
+    let olds = moving::olds(&bench.pc.google(), None);
+    let [old] = olds.as_slice() else { panic!("{olds:?}") };
+    assert_eq!((old.name.as_str(), old.apps.as_slice(), old.waiting(), old.at), ("DESKTOP", &App::ALL[..], &[App::Clips, App::Snap][..], NOW + HOUR));
+    assert_eq!(moving::open_door(old.door.as_ref().unwrap(), "tall green kettle 41").err(), Some(moving::Closed::Wrong));
+    let key = moving::open_door(old.door.as_ref().unwrap(), "tall green kettle, 41").unwrap();
+    for app in App::ALL {
+        for (n, copy) in old.copies(app).iter().enumerate() {
+            let _ = fs::remove_dir_all(new.keeps(app));
+            assert_eq!(backup::put_back(app, copy, &new.keeps(app), Some(&Moving { key: &key, guard: &new, only: false })), Ok(Back::default()), "{app:?} {n}");
+            // The older copy knows one picture, the newest knows both.
+            if app == App::Clips { assert_eq!(below(&new.keeps(app).join("pictures")), ["00000001", "00000004"][..2 - n]) }
+            if n > 0 { continue }
+            for name in app.keeps().files {
+                let (was, is) = (fs::read(bench.file(app, name)).unwrap(), fs::read(new.keeps(app).join(name)).unwrap());
+                match (app, *name) {
+                    (App::Clips, "clips.dat") => {
+                        assert!(is != was && moving::read_made_up_clips(&is, &bench.pc).is_none(), "it's this PC's now");
+                        assert_eq!(moving::read_made_up_clips(&is, &new).unwrap(), moving::read_made_up_clips(&was, &bench.pc).unwrap());
+                    }
+                    (App::Snap, "places.key") => assert_eq!(new.unlock_with(b"", &is).unwrap(), bench.pc.unlock_with(b"", &was).unwrap()),
+                    _ => assert_eq!(is, was, "{app:?} {name}"),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn without_the_password_the_copies_give_nothing_away() {
+    let bench = Bench::new();
+    for app in [App::Clips, App::Snap] { bench.copy(app, NOW).unwrap(); }
+    ready(&bench, "tall green kettle, 41");
+    let new = other_pc();
+    let copy = moving::olds(&bench.pc.google(), None)[0].copies(App::Clips).remove(0);
+    // Whoever has the folder has all of this.
+    let mut all = vec![];
+    fn every(folder: &Path, all: &mut Vec<Vec<u8>>) { for entry in fs::read_dir(folder).unwrap().flatten() { if entry.path().is_dir() { every(&entry.path(), all) } else { all.push(fs::read(entry.path()).unwrap()) } } }
+    every(&bench.pc.google(), &mut all);
+    let opened = bench.pc.unlock_with(b"", &fs::read(bench.file(App::Snap, "places.key")).unwrap()).unwrap();
+    // The made-up Windows doesn't hide what it locks, so what it locked doesn't count.
+    let ours: Vec<_> = all.iter().filter(|bytes| bytes.starts_with(b"KIT")).collect();
+    assert_eq!(ours.len(), 3);
+    assert!(ours.iter().all(|bytes| !bytes.windows(12).any(|part| part == &opened[..12] || part == [7; 12] || part == b"green kettle")));
+    let back = backup::put_back(App::Clips, &copy, &new.keeps(App::Clips), None).unwrap();
+    assert!(back.left_out);
+    // Nor does the key of someone else.
+    let other = moving::new_key().unwrap();
+    assert!(backup::put_back(App::Clips, &copy, &new.keeps(App::Clips), Some(&Moving { key: &other, guard: &new, only: false })).unwrap().left_out);
+}
+
+#[test]
+fn a_new_password_opens_older_copies_too_and_the_old_one_nothing() {
+    let bench = Bench::new();
+    bench.copy(App::Clips, NOW).unwrap();
+    let here = ready(&bench, "tall green kettle, 41");
+    let door = moving::door(&here.key, "nine loud herons / 8").unwrap();
+    let new = other_pc();
+    assert_eq!(moving::open_door(&door, "tall green kettle, 41").err(), Some(moving::Closed::Wrong));
+    let key = moving::open_door(&door, "nine loud herons / 8").unwrap();
+    let copy = moving::olds(&bench.pc.google(), None)[0].copies(App::Clips).remove(0);
+    assert_eq!(backup::put_back(App::Clips, &copy, &new.keeps(App::Clips), Some(&Moving { key: &key, guard: &new, only: false })), Ok(Back::default()));
+}
+
+#[test]
+fn what_opens_one_copy_cannot_be_put_beside_another() {
+    let bench = Bench::new();
+    bench.copy(App::Snap, NOW).unwrap();
+    bench.pc.change(App::Snap, 3);
+    bench.copy(App::Snap, NOW + HOUR).unwrap();
+    let here = ready(&bench, "tall green kettle, 41");
+    let new = other_pc();
+    let copies = moving::olds(&bench.pc.google(), None)[0].copies(App::Snap);
+    fs::copy(copies[1].path.join("moving.dat"), copies[0].path.join("moving.dat")).unwrap();
+    assert!(backup::put_back(App::Snap, &copies[0], &new.keeps(App::Snap), Some(&Moving { key: &here.key, guard: &new, only: false })).unwrap().left_out);
+}
+
+#[test]
+fn the_key_kept_on_this_pc_opens_only_here() {
+    let bench = Bench::new();
+    let key = moving::new_key().unwrap();
+    let here = Here { door: moving::door(&key, "tall green kettle, 41").unwrap(), key };
+    let file = bench.pc.home.join("moving.key");
+    here.save(&file, &bench.pc).unwrap();
+    assert_eq!(Here::load(&file, &bench.pc).unwrap().door, here.door);
+    assert!(Here::load(&file, &other_pc()).is_none());
+    fs::write(&file, "short").unwrap();
+    assert!(Here::load(&file, &bench.pc).is_none());
+}
+
+#[test]
+fn later_only_what_was_locked_comes_back() {
+    let bench = Bench::new();
+    bench.copy(App::Snap, NOW).unwrap();
+    let here = ready(&bench, "tall green kettle, 41");
+    let new = other_pc();
+    new.change(App::Snap, 9);
+    let changed = fs::read(new.keeps(App::Snap).join("settings.json")).unwrap();
+    let copy = moving::olds(&bench.pc.google(), None)[0].copies(App::Snap).remove(0);
+    assert_eq!(backup::put_back(App::Snap, &copy, &new.keeps(App::Snap), Some(&Moving { key: &here.key, guard: &new, only: true })), Ok(Back::default()));
+    assert_eq!(fs::read(new.keeps(App::Snap).join("settings.json")).unwrap(), changed);
+    assert_eq!(new.unlock_with(b"", &fs::read(new.keeps(App::Snap).join("places.key")).unwrap()), bench.pc.unlock_with(b"", &fs::read(bench.file(App::Snap, "places.key")).unwrap()));
 }

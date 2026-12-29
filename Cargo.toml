@@ -3,7 +3,7 @@ members = [".", "popup", "renew"]
 
 [package]
 name = "kit"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2024"
 description = "Gets, updates and backs up the small taskbar apps"
 license = "MIT"
@@ -21,6 +21,11 @@ image = { version = "0.25", default-features = false, features = ["png", "webp"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# For the moving password, the same as in Stash.
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+getrandom = "0.4"
+zeroize = "1.9"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

@@ -65,6 +65,7 @@ impl App {
                 (_, Some(_)) => (None, "Needs a look".into()),
                 _ if self.prefs.place.is_none() || state.copies == 0 => (None, "No copies yet".into()),
                 (Lock::Password, _) => (Some(Icon::Lock), "Locked".into()),
+                (Lock::Here, _) if self.moving.on => (Some(Icon::Lock), "Locked".into()),
                 (Lock::Here, _) => (Some(Icon::Screen), "Opens on this PC".into()),
                 (Lock::None, _) => (None, copies(state.copies)),
             };
@@ -86,32 +87,45 @@ impl App {
             if answer.clicked() { return self.turn_to(Section::Backup, View::Copies(tool)) }
         }
 
-        // What Tidy does by itself, and is only shown here.
-        let rect = Rect::from_min_size(pos2(room.left(), top.bottom() + 3.0 * GAP + 2.0 * TILE), vec2(room.width(), WIDE));
-        let mut last = part(ui, rect);
+        // What Tidy does by itself, and is only shown here. Beside it, the way to another PC.
+        let half = (room.width() - GAP) / 2.0;
+        let place = |n: f32| Rect::from_min_size(pos2(room.left() + n * (half + GAP), top.bottom() + 3.0 * GAP + 2.0 * TILE), vec2(half, WIDE));
+        let mut last = part(ui, place(0.0).union(place(1.0)));
         last.multiply_opacity(enter(self.entering, 9));
-        let answer = press(&last, rect, Id::unique("games"), "Games and folders");
-        let painter = last.painter();
-        card(painter, rect);
-        glow(painter, rect, 13.0, 12, near(&ctx, &answer));
-        focused(painter, rect, 13.0, &answer);
-        for (at, (icon, colour)) in [(Icon::Photo, LEAF), (Icon::Text, BLUE), (Icon::Game, VIOLET)].into_iter().enumerate() {
-            let middle = rect.left_center() + vec2(68.0 - at as f32 * 17.0, 0.0);
-            painter.rect_filled(Rect::from_center_size(middle, Vec2::splat(37.0)), round(12.0), CARD);
-            badge(painter, middle, icon, colour, 32.0);
-        }
+        let row = |rect: Rect, name: &str, words: &str, ink: Color32, icons: &[(Icon, Color32)]| {
+            let answer = press(&last, rect, Id::unique(("last", name)), name);
+            let painter = last.painter();
+            card(painter, rect);
+            glow(painter, rect, 13.0, 12, near(&ctx, &answer));
+            focused(painter, rect, 13.0, &answer);
+            for (at, (icon, colour)) in icons.iter().enumerate() {
+                let middle = rect.left_center() + vec2(32.0 + (icons.len() - 1 - at) as f32 * 15.0, 0.0);
+                painter.rect_filled(Rect::from_center_size(middle, Vec2::splat(37.0)), round(12.0), CARD);
+                badge(painter, middle, *icon, *colour, 32.0);
+            }
+            let left = 62.0 + (icons.len() - 1) as f32 * 15.0;
+            write(painter, rect.left_center() + vec2(left, -9.0), name, bold(14.5), half - left - 40.0, TEXT);
+            write(painter, rect.left_center() + vec2(left, 9.5), words, medium(12.5), half - left - 40.0, ink);
+            draw(painter, rect.right_center() - vec2(24.0, 0.0), Icon::Right, 15.0, 1.6, QUIET);
+            answer.clicked()
+        };
         let games = self.games.clone().filter(|games| games.many > 0);
         let words = match &games {
-            Some(Games { many: 1, .. }) => "1 thing from Tidy".to_owned(),
-            Some(games) => format!("{} things from Tidy", games.many),
+            Some(Games { many, to }) => {
+                let many = if *many == 1 { "1 thing".to_owned() } else { format!("{many} things") };
+                match to { Some(to) => format!("{many} from Tidy, on {to}"), None => format!("{many} from Tidy") }
+            }
             None if self.is_here(Tool::Tidy) => "Set up in Tidy".into(),
             None => "Tidy keeps those safe".into(),
         };
-        write(painter, rect.left_center() + vec2(100.0, -9.0), "Games and folders", bold(14.5), 300.0, TEXT);
-        write(painter, rect.left_center() + vec2(100.0, 9.5), &words, medium(12.5), 300.0, QUIET);
-        draw(painter, rect.right_center() - vec2(24.0, 0.0), Icon::Right, 15.0, 1.6, QUIET);
-        if let Some(to) = games.and_then(|games| games.to) { write_to(painter, rect.right_center() - vec2(42.0, 0.0), &to, medium(13.0), 160.0, QUIET); }
-        if answer.clicked() { if self.is_here(Tool::Tidy) { self.start(Tool::Tidy) } else { self.turn_to(Section::Apps, View::All) } }
+        if row(place(0.0), "Games and folders", &words, QUIET, &[(Icon::Photo, LEAF), (Icon::Text, BLUE), (Icon::Game, VIOLET)]) {
+            if self.is_here(Tool::Tidy) { self.start(Tool::Tidy) } else { self.turn_to(Section::Apps, View::All) }
+            return;
+        }
+        let (words, bad) = self.moving_words();
+        if row(place(1.0), "Moving to a new PC", &words, if bad { ORANGE } else { QUIET }, &[(Icon::Screen, BLUE)]) {
+            if self.moving.trip.is_some() || self.prefs.waits.is_some() { self.come_from_another() } else { self.turn_to(Section::Backup, View::Ready) }
+        }
     }
 
     // ------------------------------------------------------------ the copies of one

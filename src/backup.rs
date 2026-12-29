@@ -4,12 +4,13 @@
 //! `Kit Backup\<this PC>\<app>\<when>` holds the files as they were, and `copy.json` that says how big each is and what it adds up
 //! to. Pictures of Clips never change, so all of its copies share one folder of them.
 //!
-//! Nothing in here opens what's locked, and nothing changes what an app keeps, except `put_back`.
+//! Only `moving` opens what's locked, and only for whoever set a password for it. Nothing changes what an app keeps, except `put_back`.
 
-use crate::{apps::{App, Keeps}, disk, stamp::{read_stamp, stamp, too_many}};
+use crate::{apps::{App, Keeps}, disk, moving, stamp::{read_stamp, stamp, too_many}};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::{HashMap, HashSet}, fs, io, path::{Path, PathBuf}};
+use zeroize::Zeroizing;
 
 /// The folder that all copies are in.
 pub const PLACE: &str = "Kit Backup";
@@ -72,11 +73,12 @@ pub struct Done { pub new: bool, pub copies: usize, pub size: u64 }
 
 /// Windows' own lock for this person on this PC.
 pub trait Guard {
-    fn lock(&self, plain: &[u8]) -> Option<Vec<u8>>;
-    fn unlock(&self, locked: &[u8]) -> Option<Vec<u8>>;
+    /// `word` has to be the same for unlocking. Each app has its own, or none.
+    fn lock_with(&self, word: &[u8], plain: &[u8]) -> Option<Vec<u8>>;
+    fn unlock_with(&self, word: &[u8], locked: &[u8]) -> Option<Zeroizing<Vec<u8>>>;
 }
 
-fn sum(bytes: &[u8]) -> String { Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect() }
+pub(crate) fn sum(bytes: &[u8]) -> String { Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect() }
 
 fn trouble(why: io::Error) -> Trouble {
     match why.raw_os_error() {
@@ -88,8 +90,11 @@ fn trouble(why: io::Error) -> Trouble {
     }
 }
 
+/// Everything in the copy is locked by another PC's Windows.
+pub const ELSEWHERE: &str = "That only opens on the PC it’s from";
+
 /// None if it isn't there.
-fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
     match disk::patiently(|| fs::read(path)) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -115,7 +120,7 @@ pub fn find_own(place: &Path, pc: &str, guard: &dyn Guard) -> Result<Option<Path
     let mut unsure = false;
     for (_, folder) in all {
         match read(&folder.join(MINE)) {
-            Ok(mine) => if mine.is_some_and(|locked| guard.unlock(&locked).as_deref() == Some(WORD)) { return Ok(Some(folder)) },
+            Ok(mine) => if mine.is_some_and(|locked| guard.unlock_with(b"", &locked).is_some_and(|word| word.as_slice() == WORD)) { return Ok(Some(folder)) },
             // If it can't be read just now, that's no reason to start another one.
             Err(_) => unsure = true,
         }
@@ -135,7 +140,7 @@ pub fn own(place: &Path, pc: &str, guard: &dyn Guard, make: bool) -> Result<Path
     if !place.is_dir() { return Err(Trouble::Away) }
     if let Some(folder) = find_own(place, pc, guard)? { return Ok(folder) }
     if !make { return Err(Trouble::Away) }
-    let locked = guard.lock(WORD).ok_or_else(|| Trouble::Failed("Windows couldn’t lock the key".into()))?;
+    let locked = guard.lock_with(b"", WORD).ok_or_else(|| Trouble::Failed("Windows couldn’t lock the key".into()))?;
     let folder = names(pc).map(|name| place.join(PLACE).join(name)).find(|folder| !folder.exists()).ok_or(Trouble::Away)?;
     write(&folder.join(MINE), &locked)?;
     Ok(folder)
@@ -199,6 +204,14 @@ fn is_whole(copy: &Path, about: &About, shared: &HashMap<String, u64>) -> bool {
 /// Whether an app's own files in a copy are what they were, read as a whole. Before going back that has to be sure.
 fn is_right(copy: &Path, about: &About) -> bool {
     about.files.iter().all(|part| read(&copy.join(&part.name)).ok().flatten().is_some_and(|bytes| sum(&bytes) == part.sum))
+}
+
+/// The copies in an app's folder that have this file, with what it adds up to. The newest first.
+pub(crate) fn with_file(home: &Path, name: &str) -> Vec<(PathBuf, String)> {
+    stamps(home).into_iter().filter_map(|(_, path)| {
+        let part = about(&path)?.files.into_iter().find(|part| part.name == name)?;
+        Some((path, part.sum))
+    }).collect()
 }
 
 // ------------------------------------------------------------ copying
@@ -298,6 +311,14 @@ fn thin(app: App, home: &Path, now: i64, days: u32) {
 
 // ------------------------------------------------------------ putting back
 
+/// What's needed for a copy from another PC, whose key was opened with its password.
+pub struct Moving<'a> {
+    pub key: &'a moving::Key,
+    pub guard: &'a dyn Guard,
+    /// Only what was locked: the rest came back before.
+    pub only: bool,
+}
+
 /// What came back, and what didn't.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Back {
@@ -309,22 +330,28 @@ pub struct Back {
 
 /// Puts a copy back in `to`. The app must not be running, and a copy of how it is now must have been made. Everything's read and
 /// checked before anything's written, and if writing one file fails then the others are as they were. Whatever else is in that
-/// folder stays.
-pub fn put_back(app: App, copy: &Copy, to: &Path) -> Result<Back, String> {
+/// folder stays. With the key of the PC that a copy is from, what was locked to that one is locked to this one instead.
+pub fn put_back(app: App, copy: &Copy, to: &Path, moving: Option<&Moving>) -> Result<Back, String> {
     let Keeps { files, pool: shared, tied } = app.keeps();
     let about = about(&copy.path).ok_or("That copy can’t be read")?;
-    let opens = |name: &str| copy.from.is_none() || !tied.contains(&name);
+    let secret = moving.filter(|_| copy.from.is_some()).and_then(|with| Some((moving::secret(app, &copy.path, with.key)?, with.guard)));
+    let opens = |name: &str| copy.from.is_none() || !tied.contains(&name) || secret.is_some();
     let mut back = Back::default();
     let mut ready = vec![];
     for part in &about.files {
         // Whatever the copy says, only the app's own files are written.
         let Some(name) = files.iter().find(|name| **name == part.name) else { continue };
         if !opens(name) { back.left_out = true; continue }
+        if moving.is_some_and(|with| with.only) && !tied.contains(name) { continue }
         let bytes = read(&copy.path.join(name)).ok().flatten().ok_or("That copy can’t be read")?;
         if sum(&bytes) != part.sum { return Err("That copy is damaged".into()) }
+        let bytes = match &secret {
+            Some((secret, guard)) if tied.contains(name) => moving::relock(app, &bytes, secret, *guard)?,
+            _ => bytes,
+        };
         ready.push((to.join(name), bytes));
     }
-    if ready.is_empty() { return Err(if back.left_out { "That only opens on the PC it’s from" } else { "That copy is empty" }.into()) }
+    if ready.is_empty() { return Err(if back.left_out { ELSEWHERE } else { "That copy is empty" }.into()) }
     if let (Some(shared), Some(home)) = (shared.filter(|name| opens(name)), copy.path.parent()) {
         for part in about.pool.iter().filter(|part| is_name(&part.name)) {
             let target = to.join(shared).join(&part.name);

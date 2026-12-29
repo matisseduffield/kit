@@ -21,6 +21,10 @@ pub enum View {
     /// The first time: which apps, and then where copies go. These have the whole window.
     Welcome,
     Where,
+    /// Everything comes back from another PC.
+    Move,
+    /// The password that lets it.
+    Ready,
 }
 
 pub struct Panel {
@@ -28,6 +32,8 @@ pub struct Panel {
     pub view: View,
     /// Whether what was pressed has been asked about.
     pub sure: bool,
+    /// A row that was there when the page opened stays until it's left. Otherwise the next one moves up under the pointer.
+    pub updating: bool,
     pub scroll: f32,
 }
 
@@ -39,7 +45,7 @@ fn turned() -> Id { Id::unique("page turned") }
 pub(super) fn rolled() -> Id { Id::unique("page scroll") }
 
 impl Panel {
-    pub fn at(section: Section, view: View) -> Self { Self { section, view, sure: false, scroll: 0.0 } }
+    pub fn at(section: Section, view: View) -> Self { Self { section, view, sure: false, updating: false, scroll: 0.0 } }
 }
 
 pub(super) fn title(ui: &egui::Ui, room: Rect, words: &str) { write(ui.painter(), pos2(room.left(), 33.0), words, bold(20.0), 330.0, TEXT); }
@@ -75,6 +81,7 @@ impl App {
     /// What a page needs to know when it's gone to.
     pub(super) fn arrive(&mut self) {
         self.smooth.film = None;
+        self.forget_typed();
         motion::jump(&self.ctx, rolled(), 0.0);
         motion::begin(&self.ctx, turned());
         let view = self.panel.as_ref().map(|panel| panel.view);
@@ -84,6 +91,12 @@ impl App {
                 self.see_copies(tool);
             }
             Some(View::Where) => self.look_for_places(),
+            Some(View::Ready) => {
+                self.see_moving();
+                self.look_for_olds(None);
+            }
+            Some(View::Move) if self.moving.olds.is_none() => self.look_for_olds(None),
+            Some(View::All) => self.see_moving(),
             _ => {}
         }
     }
@@ -92,9 +105,11 @@ impl App {
     pub(super) fn leave_view(&mut self) -> bool {
         let Some(panel) = &self.panel else { return false };
         match panel.view {
-            View::One(_) | View::Copies(_) | View::Smooth => self.turn_to(panel.section, View::All),
+            View::One(_) | View::Copies(_) | View::Smooth | View::Ready => self.turn_to(panel.section, View::All),
+            View::Where if self.moving.coming => self.back_from_coming(),
             // Only if it was opened to change it.
             View::Where if self.prefs.started => self.turn_to(panel.section, View::All),
+            View::Move if self.prefs.started && self.moving.trip.is_none() => self.turn_to(Section::Backup, View::All),
             _ => return false,
         }
         true
@@ -115,7 +130,7 @@ impl App {
         let all = Rect::from_min_size(Pos2::ZERO, WINDOW);
         ui.painter().rect_filled(all, 0.0, look::PANEL);
         if ui.interact(all, Id::unique("window"), Sense::drag()).drag_started_by(PointerButton::Primary) { ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag) }
-        let is_bare = |view| matches!(view, View::Welcome | View::Where);
+        let is_bare = |view| matches!(view, View::Welcome | View::Where | View::Move);
         if self.panel.as_ref().is_some_and(|panel| !is_bare(panel.view)) { self.sidebar(ui, all.with_max_x(SIDE)) }
         let Some((section, view)) = self.panel.as_ref().map(|panel| (panel.section, panel.view)) else { return };
         self.entering = motion::run(&ctx, turned(), ENTER);
@@ -126,6 +141,8 @@ impl App {
         match (view, section) {
             (View::Welcome, _) => self.welcome_page(&page, all),
             (View::Where, _) => self.where_page(&page, all),
+            (View::Move, _) => self.move_page(&page, all),
+            (View::Ready, _) => self.ready_page(&page, inner),
             (View::One(tool), _) => self.one_page(&page, inner, tool),
             (View::Smooth, _) => self.smooth_page(&page, inner),
             (View::Copies(tool), _) => self.copies_page(&page, inner, tool),

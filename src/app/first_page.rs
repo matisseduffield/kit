@@ -32,7 +32,7 @@ impl App {
         self.found = Some(found);
         self.smooth.here = self.machine.smooth();
         self.first.along = missing;
-        self.open_window(Section::Apps, if missing { View::Welcome } else { View::Where });
+        self.open_window(Section::Apps, match missing { true if self.moving.olds.as_ref().is_some_and(|olds| !olds.is_empty()) => View::Move, true => View::Welcome, false => View::Where });
     }
 
     pub(super) fn welcome_page(&mut self, ui: &egui::Ui, all: Rect) {
@@ -92,6 +92,7 @@ impl App {
         toggle(ui, pos2(rect.left() + 17.0, y), answer.id, self.first.along);
         write(ui.painter(), pos2(rect.left() + 45.0, y), "Start with Windows", bold(14.0), 160.0, TEXT);
         if answer.clicked() { self.first.along = !self.first.along; }
+        if super::move_page::words_button(ui, pos2(rect.right() + 26.0, y), "Coming from another PC?") { return self.come_from_another() }
         let wanted: Vec<Tool> = Tool::ALL.into_iter().filter(|tool| !self.is_here(*tool) && !self.first.unwanted.contains(tool)).collect();
         let smooth = self.first.smooth && self.offers_smooth() && self.smooth.here.is_none();
         let words = match wanted.len() + usize::from(smooth) { 0 => "Next".to_owned(), 1 => "Get 1 app".into(), many => format!("Get {many} apps") };
@@ -141,7 +142,7 @@ impl App {
         const SPACE: f32 = 14.0;
         let row = across as f32 * (wide + SPACE) - SPACE;
         let area = Rect::from_min_size(pos2(all.center().x - row / 2.0, 118.0), vec2(row, 2.0 * high + SPACE));
-        write_mid(ui.painter(), pos2(all.center().x, 73.0), "Where should copies go?", bold(24.0), 500.0, TEXT);
+        write_mid(ui.painter(), pos2(all.center().x, 73.0), if self.moving.coming { "Where are your copies?" } else { "Where should copies go?" }, bold(24.0), 500.0, TEXT);
         if self.first.offers.is_none() {
             spinner(ui, area.center(), 32.0, TEXT);
             return;
@@ -196,14 +197,25 @@ impl App {
             }
         }
         let foot = area.bottom() + 24.0;
-        let words = chosen.as_ref().map_or("Use this".to_owned(), |place| format!("Use {}", place.name()));
+        let words = if self.moving.coming { Some("Look there".to_owned()) } else { None }.unwrap_or_else(|| chosen.as_ref().map_or("Use this".to_owned(), |place| format!("Use {}", place.name())));
         let wide = button_width(ui, &words, false).clamp(130.0, 240.0);
         let yes = Rect::from_min_size(pos2(area.right() - wide, foot), vec2(wide, 40.0));
         let first = !self.prefs.started;
         let no = Rect::from_min_size(pos2(yes.left() - 120.0, foot), vec2(110.0, 40.0));
-        if self.prefs.place.is_some() && self.prefs.place != chosen { write(ui.painter(), pos2(area.left(), foot + 20.0), "The old copies stay where they are", medium(13.0), 260.0, QUIET); }
+        if self.prefs.place.is_some() && self.prefs.place != chosen && !self.moving.coming { write(ui.painter(), pos2(area.left(), foot + 20.0), "The old copies stay where they are", medium(13.0), 260.0, QUIET); }
+        if self.moving.coming {
+            if button(ui, no, Id::unique("not now"), "Back", None, Kind::Quiet, true) { return self.back_from_coming() }
+            if button(ui, yes, Id::unique("use it"), &words, None, Kind::Blue, chosen.is_some()) { self.look_for_olds(chosen) }
+            return;
+        }
         if button(ui, no, Id::unique("not now"), if first { "Not now" } else { "Cancel" }, None, Kind::Quiet, true) { return self.after_first(None) }
         if button(ui, yes, Id::unique("use it"), &words, None, Kind::Blue, chosen.is_some()) { self.after_first(chosen) }
+    }
+
+    /// Where the copies are doesn't matter any more.
+    pub(super) fn back_from_coming(&mut self) {
+        self.moving.coming = false;
+        if self.prefs.started { self.turn_to(Section::Backup, View::Ready) } else { self.turn_to(Section::Apps, View::Welcome) }
     }
 
     fn after_first(&mut self, place: Option<Place>) {

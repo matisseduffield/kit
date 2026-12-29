@@ -15,6 +15,7 @@ use std::{
     sync::atomic::Ordering::Relaxed,
     time::Duration,
 };
+use zeroize::{Zeroize, Zeroizing};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HWND, LocalFree, WAIT_OBJECT_0},
     Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
@@ -319,22 +320,26 @@ fn onedrive() -> Option<PathBuf> {
     [folder("OneDriveConsumer"), folder("OneDrive"), registered("Software\\Microsoft\\OneDrive", "UserFolder").map(PathBuf::from)].into_iter().flatten().find(|path| path.is_absolute() && path.is_dir())
 }
 
-/// Locks or unlocks with Windows' own key for this person.
-fn guarded(bytes: &[u8], lock: bool) -> Option<Vec<u8>> {
-    let from = CRYPT_INTEGER_BLOB { cbData: u32::try_from(bytes.len()).ok()?, pbData: bytes.as_ptr().cast_mut() };
+/// Locks or unlocks with Windows' own key for this person. `word` has to be the same both times, and may be empty.
+fn guarded(word: &[u8], bytes: &[u8], lock: bool) -> Option<Zeroizing<Vec<u8>>> {
+    let blob = |bytes: &[u8]| Some(CRYPT_INTEGER_BLOB { cbData: u32::try_from(bytes.len()).ok()?, pbData: bytes.as_ptr().cast_mut() });
+    let (from, word) = (blob(bytes)?, (!word.is_empty()).then(|| blob(word)));
+    let word = match &word { Some(word) => std::ptr::from_ref(word.as_ref()?), None => null() };
     let mut to = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
     unsafe {
-        let done = if lock { CryptProtectData(&from, null(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut to) } else { CryptUnprotectData(&from, null_mut(), null(), null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut to) };
+        let done = if lock { CryptProtectData(&from, null(), word, null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut to) } else { CryptUnprotectData(&from, null_mut(), word, null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut to) };
         if done == 0 || to.pbData.is_null() { return None }
-        let out = std::slice::from_raw_parts(to.pbData, to.cbData as usize).to_vec();
+        let made = std::slice::from_raw_parts_mut(to.pbData, to.cbData as usize);
+        let out = Zeroizing::new(made.to_vec());
+        made.zeroize();
         LocalFree(to.pbData.cast());
         Some(out)
     }
 }
 
 impl Guard for Real {
-    fn lock(&self, plain: &[u8]) -> Option<Vec<u8>> { guarded(plain, true) }
-    fn unlock(&self, locked: &[u8]) -> Option<Vec<u8>> { guarded(locked, false) }
+    fn lock_with(&self, word: &[u8], plain: &[u8]) -> Option<Vec<u8>> { guarded(word, plain, true).map(|made| made.to_vec()) }
+    fn unlock_with(&self, word: &[u8], locked: &[u8]) -> Option<Zeroizing<Vec<u8>>> { guarded(word, locked, false) }
 }
 
 impl Machine for Real {
@@ -525,10 +530,12 @@ mod tests {
 
     #[test]
     fn what_is_locked_opens_again_and_nothing_else_does() {
-        let locked = Real.lock(b"word").unwrap();
+        let locked = Real.lock_with(b"", b"word").unwrap();
         assert!(locked.windows(4).all(|part| part != b"word"));
-        assert_eq!(Real.unlock(&locked).as_deref(), Some(&b"word"[..]));
-        assert_eq!(Real.unlock(b"word"), None);
+        assert_eq!(Real.unlock_with(b"", &locked).unwrap()[..], b"word"[..]);
+        assert!(Real.unlock_with(b"", b"word").is_none());
+        // Clips locks with a word of its own.
+        assert!(Real.unlock_with(b"another", &locked).is_none());
     }
 
     #[test]

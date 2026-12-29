@@ -3,9 +3,10 @@
 Gets, updates and backs up the eight small taskbar apps. Windows, Rust, eframe/egui 0.38.
 
 - `src/*.rs` is everything that can be tested without a window: the apps and which of their files are worth a copy (`apps`), copying, thinning out and putting back (`backup`), the names of copies and which can go (`stamp`), what's remembered (`prefs`), writing files so that there's always a whole one (`disk`).
+- `moving.rs` is what lets the copies of Clips and Snap open on another PC, with a password. `strength.rs` says how hard one is to guess, and is Stash's.
 - `machine.rs` is the PC as the app sees it. `win.rs` is the real one, and the only file that starts, stops, gets or removes an app.
 - `smooth.rs` says which Smooth is got, and what it has to be.
-- `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `smooth_page.rs`, `backup_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
+- `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `smooth_page.rs`, `backup_page.rs`, `move_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
 - `popup/` has the shared parts for the icon, the popup and how things move. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
 
 ## Backup
@@ -20,9 +21,21 @@ All copies of the last two days stay, then one a day for a month, then one a wee
 
 Going back always asks. It stops the app, copies how it is now, checks the older copy as a whole, puts it back, and starts the app again if it was running.
 
-**What opens on another PC:** copies of Stash and Swap stay locked with their own master password and open anywhere with it. What Clips keeps, and the keys to Snap's upload places, are locked by Windows to you on this PC. Those copies don't open on another PC, or after Windows was set up anew. All the rest does.
+**What opens on another PC:** copies of Stash and Swap stay locked with their own master password and open anywhere with it. What Clips keeps, and the keys to Snap's upload places, are locked by Windows to you on this PC. Those copies don't open on another PC, or after Windows was set up anew, unless there's a moving password. All the rest does.
 
 Stash can keep its codes unlocked on one PC with a file called `this-pc.key`. Kit never copies that one.
+
+## Moving to a new PC
+
+On the old one, **Backup > Moving to a new PC** asks for a moving password. On the new one Kit finds the copies on its first page, in Google Drive, OneDrive or on another drive, or where someone points it. **Bring it all back** puts back what each app kept, gets the app, and lets it start with Windows if it did before. Stash and Swap come first, and the moving password is asked for last, so it can be kept in Stash. Without it everything else still comes, and Clips' history can follow later. Whatever is on the new PC already is copied before anything takes its place, and nothing is taken off the old one.
+
+How it's locked, in short (the details are on top of `src/moving.rs`):
+
+- A random key opens the copies of Clips' history and of `places.key`. It lies in the folder with the copies as `moving.key`, locked with the password: Argon2id (256 MiB, 3 passes), then XChaCha20-Poly1305. Whoever has the folder can guess at it, so Kit only takes a password that's hard to guess.
+- The same key is kept in Kit's own folder, locked by Windows, the way Clips keeps its own. That's how later copies are made ready without asking.
+- The history itself isn't locked anew for each copy: `moving.dat` beside it holds only its key. On the new PC Kit locks that key with the new Windows, and Clips opens it as its own. Kit reads and writes version 1 of `clips.dat` for that. If Clips gets another version of that file, `moving.rs` has to follow.
+- A new password locks the same key again, so older copies open with it too. The old password still opens a `moving.key` from before that someone kept, such as in Google Drive's own history. **Turn off** takes `moving.key` away, and with it the only way in.
+- The password is never written down. Memory is wiped as it's given back.
 
 ## Getting and updating
 

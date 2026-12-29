@@ -1,8 +1,9 @@
 //! The PC, as far as the app needs it. There's the real one, and one that's made up for tests and pictures: its folders are real ones
 //! in a temporary folder, so that copying and putting back is the real thing there too.
 
-use crate::{apps::App, backup::Guard, prefs::Kind, smooth};
+use crate::{apps::App, backup::Guard, moving, prefs::Kind, smooth};
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed}}};
 
 /// An app that's on the PC.
@@ -155,7 +156,12 @@ impl MadeUp {
         fs::create_dir_all(&folder).expect("a temporary folder");
         for name in keeps.files {
             let words = if name.ends_with(".json") { format!("{{\"made\":\"{}\",\"up\":{what}}}", "x".repeat(6000 + what as usize * 700)) } else { format!("locked {what} {}", "z".repeat(9000)) };
-            fs::write(folder.join(name), words).expect("a temporary file");
+            let bytes = match (app, *name) {
+                (App::Clips, "clips.dat") => moving::made_up_clips(&words, self),
+                (App::Snap, "places.key") => self.lock_with(b"", words.as_bytes()).expect("it always locks"),
+                _ => words.into_bytes(),
+            };
+            fs::write(folder.join(name), bytes).expect("a temporary file");
         }
         if let Some(pool) = keeps.pool {
             fs::create_dir_all(folder.join(pool)).expect("a temporary folder");
@@ -170,10 +176,14 @@ impl MadeUp {
     fn name_of(&self, exe: &Path) -> String { exe.file_stem().unwrap_or_default().to_string_lossy().trim_end_matches(" (1)").to_owned() }
 }
 
-impl Guard for MadeUp {
-    fn lock(&self, plain: &[u8]) -> Option<Vec<u8>> { Some([self.who.lock().unwrap().as_bytes(), b"|", plain].concat()) }
+impl MadeUp {
+    fn front(&self, word: &[u8]) -> Vec<u8> { [self.who.lock().unwrap().as_bytes(), b"|", word, if word.is_empty() { b"" } else { b"|" }].concat() }
+}
 
-    fn unlock(&self, locked: &[u8]) -> Option<Vec<u8>> { locked.strip_prefix([self.who.lock().unwrap().as_bytes(), b"|"].concat().as_slice()).map(<[u8]>::to_vec) }
+/// It only says whose something is, and hides nothing.
+impl Guard for MadeUp {
+    fn lock_with(&self, word: &[u8], plain: &[u8]) -> Option<Vec<u8>> { Some([&self.front(word), plain].concat()) }
+    fn unlock_with(&self, word: &[u8], locked: &[u8]) -> Option<Zeroizing<Vec<u8>>> { locked.strip_prefix(self.front(word).as_slice()).map(|plain| Zeroizing::new(plain.to_vec())) }
 }
 
 impl Machine for MadeUp {

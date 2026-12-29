@@ -1,7 +1,7 @@
 //! When copies are made and how that went, and putting one back.
 
 use super::*;
-use kit::stamp;
+use kit::{disk, moving::{self, Here, Note}, stamp};
 
 /// Without a copy for this long, something's wrong.
 const LONG: u64 = 3 * DAY;
@@ -81,7 +81,7 @@ pub fn sized(bytes: u64) -> String {
 }
 
 /// One after the other, on the side.
-fn copy(machine: &dyn Machine, tool: Tool, own: &std::path::Path, now: u64, days: Option<u32>, before: bool) -> Result<Done, Trouble> {
+pub(super) fn copy(machine: &dyn Machine, tool: Tool, own: &std::path::Path, now: u64, days: Option<u32>, before: bool) -> Result<Done, Trouble> {
     backup::copy(tool, &machine.keeps(tool), &home_of(own, tool), wall(machine, now), days, machine.free(own), before)
 }
 
@@ -192,21 +192,33 @@ impl App {
     /// `sure` if someone asked for it.
     pub(super) fn copy_these(&mut self, tools: Vec<Tool>, sure: bool) {
         let Some(place) = self.prefs.place.clone() else { return };
-        if self.keeping.copying.is_some() || self.keeping.going_back.is_some() || tools.is_empty() { return }
+        if self.keeping.copying.is_some() || self.keeping.going_back.is_some() || tools.is_empty() || self.moving.trip.as_ref().is_some_and(|trip| trip.is_going()) { return }
         self.keeping.copying = Some(tools[0]);
         let (days, now) = (self.prefs.days, self.now());
         let (tell, ctx) = (self.tell.clone(), self.ctx.clone());
         // By itself it only goes on where it began.
         let make = sure || self.prefs.states.values().all(|state| state.copies == 0);
+        let (mine, note) = (self.moving_file(), Note::of(&self.prefs, Tool::ALL.into_iter().filter(|tool| self.get(*tool).is_some_and(|found| found.along)).collect(), self.along));
         self.aside(move |machine| {
             let path = follow(machine, &place, &tell);
             let own = backup::own(&path, &machine.pc(), machine, make);
+            let here = Here::load(&mine, machine);
+            // With a new password, or in a new place, older copies need it as well.
+            let anew = own.as_ref().is_ok_and(|own| here.as_ref().is_some_and(|here| moving::door_in(own).as_ref() != Some(&here.door)));
+            let mut stuck = vec![];
             for tool in tools {
                 let _ = tell.send(News::Copying(tool));
                 let end = own.clone().and_then(|own| copy(machine, tool, &own, now, Some(days), false));
+                if let (Ok(own), Some(here)) = (&own, &here) && end.is_ok() && !moving::make_ready(tool, &home_of(own, tool), here, machine, anew) { stuck.push(tool) }
                 let _ = tell.send(News::Copied(tool, path.clone(), end));
                 ctx.request_repaint();
             }
+            if let Ok(own) = &own {
+                // Without these a move is less complete, but the copies themselves are fine.
+                let _ = note.save(own);
+                if let Some(here) = here.filter(|_| anew) { let _ = disk::write(&own.join(moving::DOOR), &here.door); }
+            }
+            let _ = tell.send(News::Stuck(stuck));
             News::CopiedAll(sure)
         });
     }
@@ -231,6 +243,7 @@ impl App {
             return;
         }
         if let Some((tool, _)) = &self.keeping.copies { self.see_copies(*tool) }
+        self.go_on();
         let bad = self.kept().into_iter().any(|tool| self.trouble(tool).is_some());
         if sure && self.open {
             self.sound(if bad { Sound::No } else { Sound::Done });
@@ -291,7 +304,7 @@ impl App {
     /// Only after a yes. How it is now is copied first, and if that can't be done nothing changes.
     pub(super) fn go_back(&mut self, tool: Tool, copy_then: Copy) {
         let Some(place) = self.prefs.place.clone() else { return };
-        if self.keeping.going_back.is_some() || self.keeping.copying.is_some() || self.is_changing(tool) { return }
+        if self.keeping.going_back.is_some() || self.keeping.copying.is_some() || self.is_changing(tool) || self.moving.trip.as_ref().is_some_and(|trip| trip.is_going()) { return }
         self.keeping.going_back = Some(tool);
         self.toast = None;
         let (exe, now) = (self.get(tool).map(|found| found.exe.clone()), self.now());
@@ -304,7 +317,7 @@ impl App {
                     let safe = backup::own(&place.path, &machine.pc(), machine, true).and_then(|own| copy(machine, tool, &own, now, None, true));
                     match safe {
                         // There's nothing that could be lost.
-                        Ok(_) | Err(Trouble::Nothing) => backup::put_back(tool, &copy_then, &machine.keeps(tool)),
+                        Ok(_) | Err(Trouble::Nothing) => backup::put_back(tool, &copy_then, &machine.keeps(tool), None),
                         Err(Trouble::Full) => Err(format!("{} is full", place.name())),
                         Err(Trouble::Away) => Err(format!("{} isn’t there", place.name())),
                         Err(_) => Err("How it is now couldn’t be copied, so nothing changed".into()),

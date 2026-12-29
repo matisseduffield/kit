@@ -513,6 +513,12 @@ fn an_app_can_be_left_as_it_is() {
     screen.app.fetch_all();
     screen.settle();
     assert!(!done(&screen).iter().any(|done| done.contains("Charge")), "{:?}", done(&screen));
+    // Switched on again, the row stays until the page is left, or "Remove" would be under the pointer.
+    screen.window(Section::Apps, View::One(Tool::Charge));
+    screen.press("Offer new versions");
+    assert!(screen.app.prefs.stays.is_empty() && screen.has("Offer new versions"));
+    screen.window(Section::Apps, View::One(Tool::Charge));
+    assert!(!screen.has("Offer new versions"));
 }
 
 #[test]
@@ -941,7 +947,7 @@ fn what_tidy_keeps_is_only_read() {
     fs::write(folder.join("backup.json"), r#"{"items":[{},{},{},{},{}]}"#).unwrap();
     fs::write(folder.join("settings.json"), r#"{"copy_to":"D"}"#).unwrap();
     screen.window(Section::Backup, View::All);
-    assert!(screen.has("5 things from Tidy") && screen.has("D:"));
+    assert!(screen.has("5 things from Tidy, on D:"));
     // When it follows the place that's chosen here, or a drive that is.
     for (words, name) in [(r#"{"copy_to":null,"copy_kit":{"Folder":{"name":"Google Drive","path":"G:/My Drive"}}}"#, "Google Drive"), (r#"{"copy_kit":{"Drive":"E"}}"#, "E:")] {
         fs::write(folder.join("settings.json"), words).unwrap();
@@ -1147,4 +1153,228 @@ fn it_says_why_smooth_didnt_come() {
     screen.press("Get");
     assert!(screen.has("Smooth: No internet") && screen.has("Get"), "{:?}", screen.words());
     assert!(!screen.app.smooth.is_changing() && screen.app.is_free());
+}
+
+// ------------------------------------------------------------ moving to a new PC
+
+pub const PASSWORD: &str = "tall green kettle, 41";
+
+/// Types into one of the boxes.
+pub fn typed(screen: &mut Screen, name: &str, words: &str) {
+    let id = Id::unique(("password", name));
+    screen.ctx.memory_mut(|m| m.request_focus(id));
+    screen.wait(0.1);
+    screen.frame(vec![E::Text(words.into())]);
+    screen.wait(0.4);
+}
+
+pub fn set_password(screen: &mut Screen) {
+    screen.window(Section::Backup, View::Ready);
+    typed(screen, "moving", PASSWORD);
+    typed(screen, "again", PASSWORD);
+    screen.press("Turn on");
+    assert!(screen.has("Ready to move"), "{:?}", screen.words());
+}
+
+/// A new PC with nothing on it, where the copies of an old one are found.
+pub fn moved(scale: f32, with_password: bool) -> Screen {
+    let mut old = kept(1.0, 2);
+    if with_password { set_password(&mut old) }
+    let mut screen = empty(scale);
+    copy_folder(&old.pc.google().join(backup::PLACE), &screen.pc.google().join(backup::PLACE));
+    fs::rename(screen.pc.google().join(backup::PLACE).join("DESKTOP"), screen.pc.google().join(backup::PLACE).join("STUDIO")).unwrap();
+    screen.open(false);
+    screen.settle();
+    screen
+}
+
+/// Nothing's there, and nobody has been.
+fn empty(scale: f32) -> Screen {
+    let mut screen = Screen::new(scale);
+    *screen.pc.who.lock().unwrap() = "sam on the new one".into();
+    for tool in Tool::ALL { fs::remove_dir_all(screen.pc.keeps(tool)).unwrap(); }
+    screen.pc.apps.lock().unwrap().clear();
+    screen.pc.running.lock().unwrap().clear();
+    (screen.app.prefs.started, screen.app.welcome, screen.app.along) = (false, true, false);
+    screen
+}
+
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let to = to.join(entry.file_name());
+        if entry.path().is_dir() { copy_folder(&entry.path(), &to) } else { fs::copy(entry.path(), to).unwrap(); }
+    }
+}
+
+fn history(screen: &Screen) -> Option<String> { kit::moving::read_made_up_clips(&fs::read(screen.pc.keeps(Tool::Clips).join("clips.dat")).ok()?, &*screen.pc) }
+
+#[test]
+fn everything_comes_back_on_a_new_pc() {
+    let mut screen = moved(1.0, true);
+    assert!(screen.has("Bring it all back?") && screen.has("STUDIO") && screen.has("Start fresh"), "{:?}", screen.words());
+    assert!(done(&screen).is_empty(), "nothing happens by itself");
+    screen.press("Bring it all back");
+    // The two that need it wait, and Stash is there already.
+    assert!(screen.has("Your moving password") && screen.has("It opens Clips’ history and Snap’s keys") && screen.has("Open Stash"), "{:?}", screen.words());
+    let here = |screen: &Screen| { let mut all: Vec<Tool> = screen.pc.apps.lock().unwrap().keys().copied().collect(); all.sort(); all };
+    assert_eq!(here(&screen), [Tool::Stash, Tool::Swap, Tool::Charge, Tool::Mixer, Tool::Scenes, Tool::Tidy]);
+    assert!(screen.pc.keeps(Tool::Stash).join("vault.dat").is_file() && history(&screen).is_none());
+    screen.press("Open Stash");
+    assert!(done(&screen).contains(&"open Stash".to_owned()) && screen.has("Your moving password"), "this window stays");
+    typed(&mut screen, "moving", "tall green kettle");
+    screen.key(Key::Enter);
+    screen.settle();
+    assert!(screen.has("That’s not it") && history(&screen).is_none());
+    typed(&mut screen, "moving", ", 41");
+    screen.press("Open");
+    assert!(screen.has("Everything is back") && screen.has("Stash and Swap open with their own passwords"), "{:?}", screen.words());
+    assert_eq!(here(&screen), Tool::ALL);
+    assert!(history(&screen).unwrap().starts_with("locked 2"));
+    assert!(screen.pc.apps.lock().unwrap().values().all(|found| found.along) && screen.app.along);
+    assert!(screen.app.moving.first.is_empty() && screen.app.prefs.waits.is_none() && screen.app.prefs.started);
+    screen.press("Done");
+    assert!(screen.has("Apps"));
+    // This PC has copies of its own now, and they can move on with the same password.
+    let own = screen.pc.google().join(backup::PLACE).join("DESKTOP");
+    assert!(own.join("moving.key").is_file() && own.join("Clips").is_dir());
+    let door = fs::read(own.join("moving.key")).unwrap();
+    assert!(kit::moving::open_door(&door, PASSWORD).is_ok());
+    screen.press("Backup");
+    assert!(screen.has("Everything is safe") && screen.has("Ready"), "{:?}", screen.words());
+}
+
+#[test]
+fn the_password_can_follow_later() {
+    let mut screen = moved(1.0, true);
+    screen.press("Bring it all back");
+    screen.press("Do this later");
+    assert!(screen.has("Almost everything is back") && screen.has("Clips’ history and Snap’s keys can still follow, under Backup"), "{:?}", screen.words());
+    assert_eq!(screen.pc.apps.lock().unwrap().len(), 8);
+    assert!(history(&screen).is_none() && screen.pc.keeps(Tool::Clips).join("settings.json").is_file());
+    // Clips begins a new one meanwhile, and Snap is set another way.
+    screen.pc.change(Tool::Clips, 7);
+    screen.pc.change(Tool::Snap, 7);
+    let set = fs::read(screen.pc.keeps(Tool::Snap).join("settings.json")).unwrap();
+    screen.press("Done");
+    screen.press("Backup");
+    assert!(screen.has("Waits for a password"));
+    screen.press("Moving to a new PC");
+    typed(&mut screen, "moving", PASSWORD);
+    screen.press("Open");
+    assert!(screen.has("Everything is back"), "{:?}", screen.words());
+    assert!(history(&screen).unwrap().starts_with("locked 2") && screen.app.prefs.waits.is_none());
+    assert_eq!(fs::read(screen.pc.keeps(Tool::Snap).join("settings.json")).unwrap(), set, "what was set since stays");
+    // What was here until then is a copy.
+    let own = screen.pc.google().join(backup::PLACE).join("DESKTOP");
+    let before = backup::copies(&home_of(&own, Tool::Clips), None).into_iter().find(|copy| copy.before).unwrap();
+    assert!(kit::moving::read_made_up_clips(&fs::read(before.path.join("clips.dat")).unwrap(), &*screen.pc).unwrap().starts_with("locked 7"));
+}
+
+#[test]
+fn the_apps_come_even_if_all_they_kept_is_locked() {
+    for with_password in [true, false] {
+        let mut old = kept(1.0, 2);
+        for (tool, extra) in [(Tool::Clips, vec!["settings.json"]), (Tool::Snap, vec!["settings.json", "shots.json"])] {
+            for name in extra { fs::remove_file(old.pc.keeps(tool).join(name)).unwrap(); }
+            fs::remove_dir_all(old.pc.google().join(backup::PLACE).join("DESKTOP").join(tool.name())).unwrap();
+        }
+        old.window(Section::Backup, View::All);
+        old.press("Copy now");
+        if with_password { set_password(&mut old) }
+        let mut screen = empty(1.0);
+        copy_folder(&old.pc.google().join(backup::PLACE).join("DESKTOP"), &screen.pc.google().join(backup::PLACE).join("STUDIO"));
+        screen.open(false);
+        screen.press("Bring it all back");
+        if with_password { screen.press("Do this later") }
+        assert!(screen.has("Almost everything is back") && !screen.has("Try again"), "{:?}", screen.words());
+        assert_eq!(screen.pc.apps.lock().unwrap().len(), 8);
+        if !with_password { continue }
+        assert!(screen.has("Clips’ history and Snap’s keys can still follow, under Backup"), "{:?}", screen.words());
+        screen.press("Done");
+        screen.press("Backup");
+        screen.press("Moving to a new PC");
+        typed(&mut screen, "moving", PASSWORD);
+        screen.press("Open");
+        assert!(screen.has("Everything is back") && history(&screen).is_some(), "{:?}", screen.words());
+    }
+}
+
+#[test]
+fn without_a_password_on_the_old_pc_the_rest_still_comes() {
+    let mut screen = moved(1.0, false);
+    assert!(screen.has("For Clips’ history and Snap’s keys, set a moving password on STUDIO first"), "{:?}", screen.words());
+    screen.press("Bring it all back");
+    assert!(screen.has("Clips’ history and Snap’s keys only open on STUDIO") && screen.has("Almost everything is back") && !screen.has("Your moving password"));
+    assert_eq!(screen.pc.apps.lock().unwrap().len(), 8);
+    assert!(screen.pc.keeps(Tool::Swap).join("accounts.dat").is_file() && history(&screen).is_none() && screen.app.prefs.waits.is_none());
+}
+
+#[test]
+fn what_goes_wrong_is_said_and_tried_again() {
+    let mut screen = moved(1.0, true);
+    *screen.pc.unsigned.lock().unwrap() = vec![Tool::Tidy];
+    screen.press("Bring it all back");
+    typed(&mut screen, "moving", PASSWORD);
+    screen.press("Open");
+    assert!(screen.has("Almost everything is back") && screen.words().iter().any(|words| words.starts_with("Tidy: ")), "{:?}", screen.words());
+    assert!(screen.pc.keeps(Tool::Tidy).join("settings.json").is_file(), "what it kept is there already");
+    screen.pc.unsigned.lock().unwrap().clear();
+    screen.press("Try again");
+    assert!(screen.has("Everything is back"), "{:?}", screen.words());
+}
+
+#[test]
+fn a_weak_password_or_two_different_ones_are_refused() {
+    let mut screen = window(Section::Backup, View::Ready);
+    typed(&mut screen, "moving", "password123");
+    typed(&mut screen, "again", "password123");
+    assert!(screen.has("Too easy"));
+    screen.press("Turn on");
+    assert!(!screen.app.moving.on && !screen.app.moving_file().exists());
+    screen.app.forget_typed();
+    typed(&mut screen, "moving", PASSWORD);
+    typed(&mut screen, "again", "tall green kettle, 14");
+    screen.press("Turn on");
+    assert!(screen.has("They’re not the same") && !screen.app.moving.on);
+    // What was typed doesn't wait for whoever opens it next.
+    screen.app.close();
+    assert!(screen.app.moving.first.is_empty() && screen.app.moving.again.is_empty());
+}
+
+#[test]
+fn turning_it_off_takes_the_password_away_and_no_copy() {
+    let mut screen = window(Section::Backup, View::Ready);
+    set_password(&mut screen);
+    let own = screen.pc.google().join(backup::PLACE).join("DESKTOP");
+    assert!(own.join("moving.key").is_file());
+    let many = backup::copies(&home_of(&own, Tool::Clips), None).len();
+    for copy in backup::copies(&home_of(&own, Tool::Clips), None) { assert!(copy.path.join("moving.dat").is_file(), "older ones too") }
+    screen.press("Turn off");
+    assert!(own.join("moving.key").is_file(), "it's asked first");
+    screen.press("Turn off");
+    assert!(!own.join("moving.key").exists() && !screen.app.moving_file().exists() && !screen.app.moving.on);
+    assert_eq!(backup::copies(&home_of(&own, Tool::Clips), None).len(), many);
+}
+
+#[test]
+fn copies_somewhere_else_can_be_pointed_to() {
+    let mut screen = empty(1.0);
+    screen.open(false);
+    screen.settle();
+    assert!(screen.has("Pick your apps"));
+    screen.press("Coming from another PC?");
+    assert!(screen.has("Where are your copies?"));
+    screen.press("Look there");
+    assert!(screen.has("There are no copies in there"));
+    let mut old = kept(1.0, 1);
+    set_password(&mut old);
+    let stick = screen.pc.home.join("Stick");
+    copy_folder(&old.pc.google(), &stick);
+    *screen.pc.picks.lock().unwrap() = Some(stick);
+    screen.press("Another folder");
+    screen.press("Look there");
+    assert!(screen.has("Bring it all back?") && screen.has("DESKTOP"), "{:?}", screen.words());
+    screen.press("Start fresh");
+    assert!(screen.has("Pick your apps"));
 }

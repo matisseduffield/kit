@@ -1,10 +1,15 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod wiping;
 
 use eframe::egui;
 use kit::NAME;
 use popup::{look, platform};
+
+/// The moving password is typed here. What the window has of it is given back in pieces, and so each of them is wiped.
+#[global_allocator]
+static MEMORY: wiping::Wiping = wiping::Wiping(std::alloc::System);
 
 fn main() -> eframe::Result {
     platform::call_it(kit::machine::known_as());

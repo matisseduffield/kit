@@ -7,6 +7,7 @@ use kit::{
     backup::{self, Back, Copy, Done, Trouble},
     icons::Icon,
     machine::{self, ELSEWHERE, Found, Machine, Newer, Offer, Progress, home_of, is_newer, wall},
+    moving::{self, Old},
     prefs::{First, Kind as Spot, Often, Place, Prefs},
     smooth,
 };
@@ -29,6 +30,7 @@ mod backup_page;
 mod film;
 mod first_page;
 mod keeping;
+mod move_page;
 mod parts;
 #[cfg(test)]
 mod pictures;
@@ -78,6 +80,17 @@ enum News {
     /// None if the place isn't there.
     Copies(Tool, Option<Vec<Copy>>),
     WentBack(Tool, Result<Back, String>),
+    /// The apps whose newest copy couldn't be made ready for another PC.
+    Stuck(Vec<Tool>),
+    /// Whether someone picked where to look, and the other PCs whose copies are there.
+    Olds(bool, Vec<(Place, Old)>),
+    Bringing(Tool, Arc<Progress>),
+    Brought(Tool, Result<Back, String>),
+    /// And what's on this PC now.
+    BroughtAll(HashMap<Tool, Found>),
+    Unlocked(Result<moving::Key, moving::Closed>),
+    PasswordSet(Result<(), String>),
+    PasswordGone(Result<(), String>),
 }
 
 /// What Tidy keeps safe by itself.
@@ -118,6 +131,7 @@ pub struct App {
     smooth: smooth_page::Smooth,
     keeping: keeping::Keeping,
     first: first_page::Picking,
+    moving: move_page::Moving,
     /// How many things are being done on the side.
     busy: Arc<AtomicUsize>,
 
@@ -243,6 +257,7 @@ impl App {
             smooth: smooth_page::Smooth { takes, ..Default::default() },
             keeping: Default::default(),
             first: Default::default(),
+            moving: Default::default(),
             busy: Default::default(),
             page: Page::Main,
             drawn: Page::Main,
@@ -312,7 +327,7 @@ impl App {
     fn updates(&self) -> Vec<Tool> { Tool::ALL.into_iter().filter(|tool| self.newer(*tool).is_some()).collect() }
 
     /// Whether an app is being updated, removed or put back to how it was. Until that's done nothing else happens to it.
-    fn is_changing(&self, tool: Tool) -> bool { self.getting.contains_key(&tool) || self.removing.contains(&tool) || self.keeping.going_back == Some(tool) }
+    fn is_changing(&self, tool: Tool) -> bool { self.getting.contains_key(&tool) || self.removing.contains(&tool) || self.keeping.going_back == Some(tool) || self.moving.trip.as_ref().is_some_and(|trip| trip.is_going() && trip.old.apps.contains(&tool)) }
 
     // ------------------------------------------------------------ getting, opening, removing
 
@@ -469,6 +484,14 @@ impl App {
                 News::CopiedAll(sure) => self.copied_all(sure),
                 News::Copies(tool, copies) => self.seen_copies(tool, copies),
                 News::WentBack(tool, end) => self.went_back(tool, end),
+                News::Stuck(tools) => self.moving.stuck = tools,
+                News::Olds(sure, olds) => self.found_olds(sure, olds),
+                News::Bringing(tool, progress) => self.bringing(tool, progress),
+                News::Brought(tool, end) => self.brought(tool, end),
+                News::BroughtAll(found) => self.brought_all(found),
+                News::Unlocked(end) => self.unlocked_moving(end),
+                News::PasswordSet(end) => self.password_set(end),
+                News::PasswordGone(end) => self.password_gone(end),
             }
         }
     }
@@ -645,7 +668,16 @@ impl App {
             *ui = whole;
             self.draw_toast(ui, sheet, false);
         });
-        if std::mem::take(&mut self.welcome) && !gone { self.open_first() }
+        if self.welcome && !gone {
+            // What's in the places says which page comes first. One that doesn't answer isn't waited for.
+            if self.moving.olds.is_none() && self.opened.elapsed() < Duration::from_secs(3) {
+                self.look_for_olds(None);
+                ctx.request_repaint_after(Duration::from_millis(100));
+            } else {
+                self.welcome = false;
+                self.open_first();
+            }
+        } else if gone { self.welcome = false }
         if self.panel.is_some() {
             // It becomes another window from the next frame on.
             return;
@@ -706,6 +738,7 @@ impl App {
     fn put_away(&mut self) {
         (self.had_focus, self.open) = (false, false);
         (self.first.film, self.smooth.film) = (None, None);
+        self.forget_typed();
         self.updates.seen();
         self.machine.rest();
     }
@@ -722,6 +755,7 @@ impl App {
 
     /// The page that the window opens on by itself.
     fn open_usual(&mut self) {
+        if self.moving.trip.is_some() { return self.open_window(window::Section::Backup, window::View::Move) }
         let section = match self.prefs.first { First::Apps => window::Section::Apps, First::Backup => window::Section::Backup };
         self.open_window(section, window::View::All);
     }

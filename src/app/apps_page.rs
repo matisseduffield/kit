@@ -115,7 +115,10 @@ impl App {
         if self.panel.is_none() { return }
         // Rarely wanted, but never hidden once it's off.
         let stays = self.prefs.stays.contains(&tool);
-        let updating = self.prefs.advanced || stays;
+        let updating = self.panel.as_mut().is_some_and(|panel| {
+            panel.updating |= stays;
+            panel.updating || self.prefs.advanced
+        });
         let list = Rect::from_min_size(pos2(room.left(), top.bottom() + 12.0), vec2(room.width(), if updating { 5.0 } else { 4.0 } * 48.0 + 8.0));
         card(ui.painter(), list);
         debug_assert!(list.bottom() < WINDOW.y - EDGE);

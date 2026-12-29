@@ -61,6 +61,8 @@ pub struct Prefs {
     pub states: HashMap<App, State>,
     pub tell: bool,
     pub told: bool,
+    /// The PC that everything came from, if what was locked there still waits for its password.
+    pub waits: Option<String>,
 
     /// Those that stay as they are: no newer version is offered or got.
     pub stays: Vec<App>,
@@ -87,7 +89,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             anchor: None, started: false, seen: HashMap::new(),
-            place: None, often: Often::Hourly, days: 90, left_out: vec![], states: HashMap::new(), tell: true, told: false,
+            place: None, often: Often::Hourly, days: 90, left_out: vec![], states: HashMap::new(), tell: true, told: false, waits: None,
             stays: vec![], check: false, checked: 0, newest: HashMap::new(),
             first: First::Apps, sounds: 0, advanced: false, still: false, install: None, damaged: false,
         }
@@ -125,6 +127,6 @@ impl Prefs {
 
     /// The way it came. Where the apps and the copies are isn't a setting that anyone wants to lose.
     pub fn reset(&mut self) {
-        *self = Self { anchor: self.anchor, started: self.started, seen: std::mem::take(&mut self.seen), place: self.place.take(), states: std::mem::take(&mut self.states), stays: std::mem::take(&mut self.stays), checked: self.checked, newest: std::mem::take(&mut self.newest), ..Self::default() };
+        *self = Self { anchor: self.anchor, started: self.started, seen: std::mem::take(&mut self.seen), place: self.place.take(), waits: self.waits.take(), states: std::mem::take(&mut self.states), stays: std::mem::take(&mut self.stays), checked: self.checked, newest: std::mem::take(&mut self.newest), ..Self::default() };
     }
 }
