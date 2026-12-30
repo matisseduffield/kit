@@ -7,7 +7,7 @@ Gets, updates and backs up the eight small taskbar apps. Windows, Rust, eframe/e
 - `machine.rs` is the PC as the app sees it. `win.rs` is the real one, and the only file that starts, stops, gets or removes an app.
 - `smooth.rs` says which Smooth is got, and what it has to be.
 - `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `smooth_page.rs`, `backup_page.rs`, `move_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
-- `popup/` has the shared parts for the icon, the popup and how things move. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
+- `popup/` has the shared parts for the icon, the popup and how things move. The window is drawn with Direct3D 11 (`run.rs`, `d3d.rs`), and the graphics card is let go of 20 seconds after it closed, which is most of the memory. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
 
 ## Backup
 

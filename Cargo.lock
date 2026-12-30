@@ -829,7 +829,6 @@ dependencies = [
  "egui-wgpu",
  "egui-winit",
  "egui_glow",
- "glow",
  "glutin",
  "glutin-winit",
  "image",
@@ -1396,7 +1395,6 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
- "image-webp",
  "moxcms",
  "num-traits",
  "png",
@@ -1533,13 +1531,14 @@ checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
 name = "kit"
-version = "0.5.3"
+version = "0.5.5"
 dependencies = [
  "argon2",
  "chacha20poly1305",
  "eframe",
  "getrandom",
  "image",
+ "image-webp",
  "popup",
  "renew",
  "serde",
@@ -2290,9 +2289,11 @@ name = "popup"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "egui-winit",
  "epaint",
  "raw-window-handle",
  "renew",
+ "windows",
  "windows-sys 0.61.2",
  "zeroize",
 ]

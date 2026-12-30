@@ -120,6 +120,8 @@ pub struct App {
     prefs: Prefs,
     /// They're there, but something else had them open. Until they've been read nothing's saved, or that would take their place.
     unread: bool,
+    /// Whether the icon was pressed somewhere else than what's written down.
+    elsewhere: bool,
 
     /// The apps that are on this PC. None until it's been looked.
     found: Option<HashMap<Tool, Found>>,
@@ -244,6 +246,7 @@ impl App {
             ctx,
             window,
             unread: prefs.is_err(),
+            elsewhere: false,
             prefs: prefs.unwrap_or_default(),
             updates: notice::asleep(NAME, VERSION, &folder),
             folder,
@@ -479,7 +482,7 @@ impl App {
                     place.path = to;
                     self.keep_prefs();
                 },
-                News::Copying(tool) => self.keeping.copying = Some(tool),
+                News::Copying(tool) => (self.keeping.copying, self.keeping.looks) = (Some(tool), 0),
                 News::Copied(tool, to, end) => {
                     // What went to a place that isn't the one any more says nothing about this one.
                     if self.prefs.place.as_ref().is_some_and(|place| place.path == to) { self.copied(tool, end) }
@@ -515,11 +518,10 @@ impl App {
                     (self.opened, self.had_focus) = (Instant::now(), false);
                     if !self.machine.pretends() { self.along = platform::starts_with_windows() }
                     self.refresh();
+                    // Written down once it closes: saving takes a moment, and the popup would come that much later.
                     let here = platform::anchor();
-                    if self.prefs.anchor != here {
-                        self.prefs.anchor = here;
-                        self.keep_prefs();
-                    }
+                    self.elsewhere |= self.prefs.anchor != here;
+                    self.prefs.anchor = here;
                 }
                 Event::Shown => {
                     self.unseen = false;
@@ -529,10 +531,14 @@ impl App {
                 }
                 Event::Beside if self.panel.is_some() => {}
                 Event::Beside => self.close(),
-                Event::Closed => self.put_away(),
+                Event::Closed => {
+                    self.put_away();
+                    self.keep_place();
+                }
                 Event::Due => {
                     // It's awake now anyway, so a lost icon never stays away for long.
                     platform::check_icon();
+                    self.looked_after();
                     self.copy_if_due();
                     if self.prefs.check && self.now().saturating_sub(self.past(self.prefs.checked)) >= DAY { self.check(false) }
                     self.watch();
@@ -572,6 +578,7 @@ impl App {
             if self.unread { self.say_bad("Kit’s settings can’t be read just now") }
             return;
         }
+        self.elsewhere = false;
         if let Err(why) = self.prefs.save(&self.folder.join("settings.json")) { self.say_bad(format!("Not saved. {why}")) }
     }
 
@@ -743,6 +750,12 @@ impl App {
         } else {
             self.window.hide();
         }
+        self.keep_place();
+    }
+
+    /// Once nothing is seen any more, as a checked save takes its time.
+    fn keep_place(&mut self) {
+        if self.elsewhere { self.keep_prefs() }
     }
 
     fn put_away(&mut self) {

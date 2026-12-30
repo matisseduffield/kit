@@ -2,11 +2,13 @@
 
 use super::*;
 use eframe::egui::epaint::RectShape;
-use image::{AnimationDecoder, Frame, codecs::webp::WebPDecoder};
+use image_webp::WebPDecoder;
 use std::io::Cursor;
 
 /// As wide as a film is for its height.
 pub const SHAPE: f32 = 760.0 / 432.0;
+/// How big its pictures are.
+const SIZE: [usize; 2] = [760, 432];
 /// What's shown where nothing should move: by then the app's popup is open.
 const STILL: f64 = 1.0;
 
@@ -23,7 +25,7 @@ impl Pick {
 
 pub struct Film {
     pub of: Pick,
-    frames: image::Frames<'static>,
+    frames: mpsc::Receiver<Next>,
     /// What's shown now, and when the one after it is due. None until it's first drawn.
     due: Option<f64>,
     shown: TextureHandle,
@@ -31,19 +33,30 @@ pub struct Film {
     before: Option<TextureHandle>,
 }
 
-fn open(of: Pick) -> image::Frames<'static> {
-    WebPDecoder::new(Cursor::new(of.film())).map_or_else(|_| image::Frames::new(Box::new(std::iter::empty())), WebPDecoder::into_frames)
-}
+/// A picture and for how many seconds it's shown, or that the film starts over.
+enum Next { Frame(egui::ColorImage, f64), Over }
 
-fn long(frame: &Frame) -> f64 {
-    let (parts, of) = frame.delay().numer_denom_ms();
-    f64::from(parts) / f64::from(of.max(1)) / 1000.0
-}
-
-fn dots(frame: &Frame) -> egui::ColorImage {
-    let dots = frame.buffer();
-    // Nothing in a film is see-through.
-    egui::ColorImage::from_rgba_premultiplied([dots.width() as usize, dots.height() as usize], dots.as_raw())
+/// Its pictures one after another, over and over. Unpacking one can take longer than the screen shows a picture, so that's done on the
+/// side, always one ahead. It ends when nobody wants any more of them, and waits without doing anything while nobody asks.
+fn open(of: Pick) -> mpsc::Receiver<Next> {
+    let (give, frames) = mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let Ok(mut film) = WebPDecoder::new(Cursor::new(of.film())) else { return };
+        // Room for exactly this is what it unpacks into. A test sees to it that every film is like that.
+        if !film.is_animated() || film.num_frames() == 0 || film.output_buffer_size() != Some(SIZE[0] * SIZE[1] * 4) { return }
+        loop {
+            for _ in 0..film.num_frames() {
+                // Nothing in a film is see-through.
+                let mut picture = egui::ColorImage::filled(SIZE, Color32::BLACK);
+                // One that can't be read stays as it is.
+                let Ok(long) = film.read_frame(picture.as_raw_mut()) else { return };
+                if give.send(Next::Frame(picture, f64::from(long) / 1000.0)).is_err() { return }
+            }
+            if give.send(Next::Over).is_err() { return }
+            film.reset_animation();
+        }
+    });
+    frames
 }
 
 fn taking_over() -> Id { Id::unique("film taking over") }
@@ -73,8 +86,11 @@ impl Film {
         if motion::calm() {
             if self.due.is_none() {
                 let mut gone = 0.0;
-                let frame = self.frames.by_ref().map_while(Result::ok).find(|frame| { gone += long(frame); gone >= STILL });
-                if let Some(frame) = frame { self.shown.set(dots(&frame), egui::TextureOptions::LINEAR) }
+                let still = self.frames.iter().find_map(|next| match next {
+                    Next::Frame(picture, long) => { gone += long; (gone >= STILL).then_some(picture) }
+                    Next::Over => None,
+                });
+                if let Some(picture) = still { self.shown.set(picture, egui::TextureOptions::LINEAR) }
                 self.due = Some(f64::INFINITY);
             }
             return false;
@@ -83,16 +99,17 @@ impl Film {
         let mut due = self.due.filter(|due| now - due < 0.5).unwrap_or(now);
         let (mut new, mut ended) = (None, false);
         while due <= now {
-            let Some(Ok(frame)) = self.frames.next() else {
-                // One that can't be read stays as it is.
-                if ended { due = f64::INFINITY; break }
-                (self.frames, ended) = (open(self.of), true);
-                continue;
-            };
-            due += long(&frame).max(0.01);
-            new = Some(frame);
+            match self.frames.recv() {
+                Ok(Next::Frame(picture, long)) => {
+                    due += long.max(0.01);
+                    new = Some(picture);
+                }
+                Ok(Next::Over) => ended = true,
+                // There are no more of them.
+                Err(_) => due = f64::INFINITY,
+            }
         }
-        if let Some(frame) = new { self.shown.set(dots(&frame), egui::TextureOptions::LINEAR) }
+        if let Some(picture) = new { self.shown.set(picture, egui::TextureOptions::LINEAR) }
         self.due = Some(due);
         if due.is_finite() { ctx.request_repaint_after(Duration::from_secs_f64(due - now)) }
         ended
