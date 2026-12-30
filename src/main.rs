@@ -36,6 +36,8 @@ fn main() {
         // Off to the side until it knows where it belongs.
         .with_position([-10_000.0, -10_000.0])
         .with_inner_size([look::WIDTH + 2.0 * look::ROOM, 240.0]);
+    // The moving password can come from Stash that way.
+    popup::run::share_clipboard();
     if let Err(why) = popup::run::window_of(look, move |cc| Box::new(app::App::new(cc, quietly))) {
         platform::alert(&format!("{NAME} couldn't open its window. Updating or reinstalling the graphics driver usually fixes this.\n\n{why}"));
     }

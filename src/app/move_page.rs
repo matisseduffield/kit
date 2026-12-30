@@ -29,7 +29,7 @@ pub struct Moving {
     pub at: usize,
     pub first: Zeroizing<String>,
     pub again: Zeroizing<String>,
-    shown: bool,
+    pub shown: bool,
     /// What's wrong with what was typed.
     wrong: Option<String>,
     /// Something's being worked out from the password.

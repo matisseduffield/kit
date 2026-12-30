@@ -17,8 +17,8 @@ pub struct Screen {
     time: f64,
     pub texts: Vec<(String, Rect)>,
     pub paper: Paper,
-    delay: Duration,
-    folder: PathBuf,
+    pub delay: Duration,
+    pub folder: PathBuf,
     scale: f32,
 }
 
@@ -37,6 +37,8 @@ impl Screen {
         (app.prefs.started, app.along) = (true, true);
         Self { ctx, app, pc, tell, time: 0.0, texts: Vec::new(), paper: Paper::default(), delay: Duration::MAX, folder, scale }
     }
+
+    pub fn tell(&self, event: Event) { self.tell.send(event).unwrap() }
 
     pub fn open(&mut self, menu: bool) {
         self.tell.send(Event::Opened { menu }).unwrap();
@@ -328,7 +330,9 @@ fn a_reason_from_windows_is_said_in_a_few_words() {
     let why = |words: &str| screen.app.why(&Trouble::Failed(words.into()));
     assert_eq!(why("Couldn’t save: Access is denied. (os error 5)"), "Windows doesn’t let Kit write there");
     assert_eq!(why("Couldn’t save: The system cannot find the path specified. (os error 3)"), "That folder is gone");
-    assert_eq!(why("Couldn’t save: Odd (os error 55)"), "Odd (os error 55)");
+    assert_eq!(why("Cannot create a file when that file already exists. (os error 183)"), "A file is in the way there");
+    assert_eq!(why("Couldn’t save: Een heel lange zin van Windows zelf. (os error 1450)"), "Windows couldn’t write it (1450)");
+    assert_eq!(why("Couldn’t save: it reads back differently"), "it reads back differently");
 }
 
 #[test]
@@ -1024,6 +1028,33 @@ fn until_told(screen: &mut Screen) {
     assert!((25..40).contains(&minutes), "{minutes}");
 }
 
+/// Such as when a game filled the screen until the PC was switched off.
+#[test]
+fn a_warning_that_nobody_saw_is_said_again() {
+    let mut screen = kept(1.0, 2);
+    screen.app.frozen = Some(screen.pc.now + 5 * DAY);
+    for tool in Tool::ALL { fs::write(screen.pc.keeps(tool).join("extra"), "new").unwrap() }
+    let own = backup::own(&screen.pc.google(), "DESKTOP", &*screen.pc, true).unwrap();
+    fs::rename(home_of(&own, Tool::Charge), screen.pc.home.join("away")).unwrap();
+    fs::write(home_of(&own, Tool::Charge), "in the way").unwrap();
+    let look = |screen: &mut Screen| {
+        screen.app.copy_if_due();
+        screen.settle();
+        card::THERE.take().map(|said| said.why)
+    };
+    card::HIDDEN.set(true);
+    assert_eq!(look(&mut screen).as_deref(), Some("Charge needs a look"));
+    assert_eq!(look(&mut screen), None, "it still waits");
+    assert!(!screen.app.prefs.told);
+    // The next start.
+    screen.app.keeping.said = false;
+    card::HIDDEN.set(false);
+    assert_eq!(look(&mut screen).as_deref(), Some("Charge needs a look"));
+    assert!(screen.app.prefs.told);
+    screen.app.keeping.said = false;
+    assert_eq!(look(&mut screen), None, "once is enough");
+}
+
 #[test]
 fn a_place_that_never_answers_is_said() {
     let mut screen = popup();
@@ -1038,11 +1069,13 @@ fn a_place_that_never_answers_is_said() {
     assert!(screen.has("Copying Mixer") && !screen.app.prefs.told, "the PC may only have been asleep");
     look(&mut screen);
     assert!(screen.has("Google Drive doesn’t answer") && screen.has("Last copied 5 days ago") && screen.app.prefs.told, "{:?}", screen.words());
+    assert_eq!(card::THERE.with_borrow(|said| said.as_ref().map(card::Said::all)).as_deref(), Some("Copying has stopped. Google Drive doesn’t answer."));
     assert_eq!(screen.app.next_look(), HOUR);
     // One that goes on after all is fine again.
     screen.app.copied_all(false);
     look(&mut screen);
     assert!(screen.has("Everything is safe") && !screen.app.prefs.told, "{:?}", screen.words());
+    assert!(card::THERE.with_borrow(Option::is_none), "it isn't so any more");
 }
 
 #[test]
@@ -1437,6 +1470,30 @@ fn it_says_why_smooth_didnt_come() {
 // ------------------------------------------------------------ moving to a new PC
 
 pub const PASSWORD: &str = "tall green kettle, 41";
+
+#[test]
+fn a_password_can_be_pasted_but_never_copied() {
+    let mut screen = kept(1.0, 2);
+    screen.window(Section::Backup, View::Ready);
+    let id = Id::unique(("password", "moving"));
+    screen.ctx.memory_mut(|m| m.request_focus(id));
+    screen.wait(0.1);
+    screen.frame(vec![E::Paste(format!("{PASSWORD}\r\n"))]);
+    assert_eq!(screen.app.moving.first.as_str(), PASSWORD);
+    // Not even while it can be read.
+    screen.app.moving.shown = true;
+    screen.wait(0.1);
+    let all = egui::Modifiers::COMMAND;
+    screen.frame(vec![E::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: all }]);
+    let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WINDOW)), focused: true, events: vec![E::Copy], ..Default::default() };
+    let mut out = screen.ctx.clone().run_ui(input, |ui| screen.app.draw(ui));
+    let copies = |out: &egui::FullOutput| out.platform_output.commands.iter().any(|command| matches!(command, egui::OutputCommand::CopyText(_)));
+    assert!(copies(&out), "or there's nothing to test");
+    eframe::App::output_hook(&mut screen.app, &screen.ctx, &mut out);
+    assert!(!copies(&out));
+    screen.frame(vec![E::Cut]);
+    assert_eq!(screen.app.moving.first.as_str(), PASSWORD, "cutting would lose it");
+}
 
 /// Types into one of the boxes.
 pub fn typed(screen: &mut Screen, name: &str, words: &str) {

@@ -31,6 +31,8 @@ pub struct Keeping {
     pub away: bool,
     pub chosen: usize,
     pub going_back: Option<Tool>,
+    /// A card about it is there, or waits until someone can see it.
+    pub said: bool,
 }
 
 /// What's said on top of the page and in the popup.
@@ -112,6 +114,8 @@ fn follow(machine: &dyn Machine, place: &Place, tell: &mpsc::Sender<News>) -> Pa
     place.path.clone()
 }
 
+const OLD: &str = "The copies are old";
+
 impl App {
     /// The apps that copies are made of.
     pub(super) fn kept(&self) -> Vec<Tool> { Tool::ALL.into_iter().filter(|tool| self.prefs.copies(*tool) && self.is_here(*tool)).collect() }
@@ -140,7 +144,13 @@ impl App {
                     _ if is(&[2, 3]) => "That folder is gone".into(),
                     _ if is(&[32, 33]) => "Something else has the copies open".into(),
                     _ if is(&[21, 23, 1117, 1392]) => "That drive doesn’t work right".into(),
-                    _ => why.trim_start_matches("Couldn’t save: ").into(),
+                    _ if is(&[80, 183, 267]) => "A file is in the way there".into(),
+                    _ if is(&[51, 53, 55, 59, 64, 67, 121, 1167, 1231]) => format!("{place} stopped answering"),
+                    _ => match why.split_once("(os error ").and_then(|(_, rest)| rest.split_once(')')) {
+                        // Windows' own sentence is long, and in its own language.
+                        Some((number, _)) => format!("Windows couldn’t write it ({number})"),
+                        None => why.trim_start_matches("Couldn’t save: ").into(),
+                    },
                 }
             }
         }
@@ -171,7 +181,7 @@ impl App {
                 (ORANGE, if bad.len() == 1 { format!("{} needs a look", bad[0].name()) } else { format!("{} apps need a look", bad.len()) }, why, None)
             }
             None if oldest == Some(0) => (TEAL, "Not everything’s copied yet".into(), name, None),
-            None if self.is_late() => (ORANGE, "The copies are old".into(), old(), None),
+            None if self.is_late() => (ORANGE, OLD.into(), old(), None),
             None => (TEAL, "Everything is safe".into(), format!("{name}, {}", ago(oldest.unwrap_or(0), self.now())), oldest),
         };
         Summary { kind: Some(place.kind), colour, words, below, since }
@@ -204,10 +214,23 @@ impl App {
 
     /// Once, until there are new copies again.
     fn tell_if_late(&mut self) {
-        if !self.is_late() || !self.prefs.tell || self.prefs.told { return }
+        if !self.is_late() || !self.prefs.tell || self.prefs.told || self.keeping.said { return }
+        let (said, Some(kind)) = (self.summary(), self.prefs.place.as_ref().map(|place| place.kind)) else { return };
+        // Not only that they're old, if that's all there is to say.
+        let why = if said.words == OLD { said.below } else { said.words };
+        self.keeping.said = true;
+        let (tell, ctx) = (self.tell.clone(), self.ctx.clone());
+        card::show(card::Said { kind, why }, move || {
+            let _ = tell.send(News::Told);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Only from here on it's not said again. If the PC was switched off before anyone saw it, the next start says it anew.
+    pub(super) fn told(&mut self) {
+        if !std::mem::take(&mut self.keeping.said) || !self.is_late() { return }
         self.prefs.told = true;
         self.keep_prefs();
-        platform::notify(tray_picture(), "Your apps aren’t being copied".into(), self.summary().words);
     }
 
     /// In how many seconds the next copy is due. None if that's not known, or if it's just being tried.
@@ -293,7 +316,10 @@ impl App {
         }
         self.renew();
         if !self.is_late() {
-            if std::mem::take(&mut self.prefs.told) { self.keep_prefs() }
+            if std::mem::take(&mut self.keeping.said) | std::mem::take(&mut self.prefs.told) {
+                card::take_back();
+                self.keep_prefs();
+            }
         } else if !sure && !self.may_pass() {
             self.tell_if_late();
         }

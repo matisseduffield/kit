@@ -27,11 +27,14 @@ use std::{
 
 mod apps_page;
 mod backup_page;
+mod card;
 mod film;
 mod first_page;
 mod keeping;
 mod move_page;
 mod parts;
+#[cfg(test)]
+mod monkey_tests;
 #[cfg(test)]
 mod pictures;
 mod popup_page;
@@ -79,6 +82,8 @@ enum News {
     /// Also to where.
     Copied(Tool, PathBuf, Result<Done, Trouble>),
     CopiedAll(bool),
+    /// Someone saw the card that says that copying has stopped.
+    Told,
     /// None if the place isn't there.
     Copies(Tool, Option<Vec<Copy>>),
     WentBack(Tool, Result<Back, String>),
@@ -548,6 +553,7 @@ impl App {
                     if self.prefs.place.as_ref().is_some_and(|place| place.path == to) { self.copied(tool, end) }
                 }
                 News::CopiedAll(sure) => self.copied_all(sure),
+                News::Told => self.told(),
                 News::Copies(tool, copies) => self.seen_copies(tool, copies),
                 News::WentBack(tool, end) => self.went_back(tool, end),
                 News::Stuck(tools) => self.moving.stuck = tools,
@@ -574,6 +580,8 @@ impl App {
                         self.put_away();
                         self.panel = None;
                     }
+                    // What it says is in here too.
+                    card::take_back();
                     motion::settle(self.prefs.still);
                     self.page = if event == (Event::Opened { menu: true }) { Page::Menu } else { Page::Main };
                     // If it closed with a button held down, nobody heard it being let go.
@@ -862,6 +870,8 @@ impl App {
     /// What mustn't be left halfway comes to its end first.
     fn quit(&mut self) {
         self.close();
+        #[cfg(test)]
+        if monkey_tests::STAYS.load(Relaxed) { return }
         ending::leave();
     }
 }
@@ -882,8 +892,19 @@ impl eframe::App for App {
     /// typed, but nothing shows that it does. So Windows is asked.
     fn raw_input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
         input.focused |= input.viewport().focused == Some(true);
+        // Cutting would lose the password, as nothing of it is copied. Windows' own boxes don't cut either.
+        input.events.retain(|event| !matches!(event, egui::Event::Cut));
+        for event in &mut input.events {
+            // The end of a line that came along would count as a space.
+            if let egui::Event::Paste(words) = event { words.truncate(words.trim_end_matches(['\r', '\n']).len()) }
+        }
         #[cfg(windows)]
         if !cfg!(test) && input.viewport().visible() != Some(false) { input.focused |= kit::win::has_keyboard() }
+    }
+
+    /// Whatever is copied would go to Windows' clipboard, where every program can read it. The only boxes are those for the moving password.
+    fn output_hook(&mut self, _: &egui::Context, output: &mut egui::FullOutput) {
+        output.platform_output.commands.retain(|command| !matches!(command, egui::OutputCommand::CopyText(_)));
     }
 
     fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] { [0.0; 4] }

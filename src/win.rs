@@ -616,6 +616,7 @@ mod tests {
 
     #[test]
     fn only_what_fills_the_screen_is_a_game() {
+        let _alone = WINDOWS.lock();
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let class: Vec<u16> = "Static\0".encode_utf16().collect();
         let (wide, high) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
@@ -632,8 +633,12 @@ mod tests {
         }
     }
 
+    /// One test's window would be what the other one looks for: they're all of the same program.
+    static WINDOWS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn swap_is_left_alone_until_it_says_that_its_free() {
+        let _alone = WINDOWS.lock();
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         // Not beside the real one.
         if window(App::Swap).is_some() { return }

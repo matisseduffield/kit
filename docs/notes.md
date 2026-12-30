@@ -19,6 +19,8 @@ Kit signs in nowhere. For Google Drive and OneDrive it writes to the folder that
 
 All copies of the last two days stay, then one a day for a month, then one a week. After 90 days, or as long as you choose, they go, at most two with each new copy, but the newest three never do. If an app's file is suddenly gone or damaged, there's no new copy and the older ones stay.
 
+If the last good copies are three days old because something is in the way, a small card by the clock says so, once. It waits while something fills the screen, takes no keyboard, stays until someone was there to see it, and goes by itself when copying works again. If the PC was switched off before that, it comes again after the next start. It's Kit's own (`popup/src/card.rs`, look in `src/app/card.rs`), as Windows' messages don't pop up on every PC.
+
 Going back always asks. It stops the app, copies how it is now, checks the older copy as a whole, puts it back, and starts the app again if it was running.
 
 **What opens on another PC:** copies of Stash and Swap stay locked with their own master password and open anywhere with it. What Clips keeps, and the keys to Snap's upload places, are locked by Windows to you on this PC. Those copies don't open on another PC, or after Windows was set up anew, unless there's a moving password. All the rest does.
@@ -38,6 +40,7 @@ How it's locked, in short (the details are on top of `src/moving.rs`):
 - The history itself isn't locked anew for each copy: `moving.dat` beside it holds only its key. On the new PC Kit locks that key with the new Windows, and Clips opens it as its own. Kit reads and writes version 1 of `clips.dat` for that. If Clips gets another version of that file, `moving.rs` has to follow.
 - A new password locks the same key again, so older copies open with it too. The old password still opens a `moving.key` from before that someone kept, such as in Google Drive's own history. **Turn off** takes `moving.key` away, and with it the only way in.
 - The password is never written down. Memory is wiped as it's given back.
+- It can be pasted from another program, but never copied or cut out of its box.
 
 ## Getting and updating
 

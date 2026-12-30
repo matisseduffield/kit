@@ -120,6 +120,19 @@ fn looked_up((size, dots): &([usize; 2], Vec<Color32>), u: f32, v: f32) -> [f32;
 
 const WALL: Color32 = Color32::from_rgb(0x3A, 0x55, 0x5E);
 
+/// `KIT_PICTURES=<folder> cargo test the_card -- --ignored`
+#[test]
+#[ignore = "only when pictures are wanted"]
+fn the_card_by_the_clock() {
+    let folder = PathBuf::from(std::env::var_os("KIT_PICTURES").expect("KIT_PICTURES says where they go"));
+    for (name, kind, why, over) in [("google", Spot::Google, "Google Drive isn’t there", false), ("pointed at", Spot::Google, "Google Drive isn’t there", true), ("folder", Spot::Folder, "Last copied 5 days ago", false), ("drive", Spot::Drive('D'), "3 apps need a look", false)] {
+        let mut card = card::tests::Alone::new(kind, why);
+        if over { card.point(pos2(ROOM + card::SIZE.x - 24.0, ROOM + card::SIZE.y / 2.0)) }
+        let (wide, high, dots) = card.paper.draw(&card.ctx, card::tests::Alone::whole(), 2.0, WALL);
+        image::RgbaImage::from_raw(wide as u32, high as u32, dots.concat()).unwrap().save(folder.join(format!("g card {name}.png"))).unwrap();
+    }
+}
+
 /// `KIT_PICTURES=<folder> cargo test pictures -- --ignored`
 #[test]
 #[ignore = "only when pictures are wanted"]
