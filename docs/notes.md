@@ -56,6 +56,27 @@ New versions of Kit itself are off until someone switches on "Tell me about new 
 
 With "Automatic updates" switched on, Kit also puts in place what it found: the same checked download, only for apps without a visible window (Snap has one for as long as it records), for Stash and Swap only while they say that nothing would be lost (a window property `Free` on the window of their icon), not while something fills the screen, and not while Kit itself is open or copying. Each version is tried once that way, and Kit itself comes last. A blue dot in the list shows which ones are new, until the list was seen.
 
+## How light they are
+
+Measured on one Windows 11 PC on 30 December 2026, everything at the same moment, for 10 minutes in which nobody touched it. Every program was at rest, with its window closed.
+
+| | RAM | Processor, in 10 minutes | Room on the disk |
+|---|---|---|---|
+| **Charge** 0.7.0 | 5.7 MB | 0.03 s | 6.6 MB |
+| Logitech G HUB 2026.8 | 94.1 MB | 1.2 s | 648 MB |
+| HyperX NGENUITY 2.38 | 23.8 MB | 4.5 s | 567 MB |
+| **Mixer** 0.6.2 | 7.7 MB | 0 s | 7.0 MB |
+| SteelSeries GG 126 | 208.7 MB | 61.5 s | 1,286 MB |
+| **Snap** 0.6.2 | 5.6 MB | 0 s | 10.1 MB |
+| ShareX 22.5 | 16.4 MB | 0.06 s | 563 MB |
+
+- RAM is what Task Manager shows, the middle of 21 readings, with every helper and service that belongs to a program.
+- 0 s means that Windows counted nothing in those 10 minutes.
+- The room on the disk is the program file for the apps, which is all there is. For the others it's the folder they're installed in, without what they keep elsewhere.
+- Charge is beside two programs, because it took both to see the battery of a Logitech mouse and a HyperX headset.
+- SteelSeries GG had Sonar on, its part for the sound of each app.
+- The others also do things these apps don't, such as setting up a mouse. What's compared is the everyday job.
+
 ## Smooth
 
 Smooth is a taskbar by [other people](https://github.com/fursonek/smooth), under the GPL 3. It's offered on Windows 11 only, below the apps, and never ticked by itself.

@@ -11,6 +11,14 @@
 
 <p align="center"><img src="docs/moving.webp" width="100%" align="top" alt="Kit moving: two apps get updated, then the copies of all eight"><img src="docs/first.webp" width="100%" align="top" alt="Pick your apps: See each one at work, then pick the ones you want"><img src="docs/apps.webp" width="100%" align="top" alt="Get and update: All eight in one list, each checked before it runs"><img src="docs/backup.webp" width="100%" align="top" alt="Backed up: Every hour, to Google Drive, OneDrive or any drive"><img src="docs/back.webp" width="100%" align="top" alt="Go back: To how an app was yesterday, or weeks ago"><img src="docs/newpc.webp" width="100%" align="top" alt="A new PC: Your eight apps, back in one go"></p>
 
+## Built in Rust
+
+All nine are written in Rust. Each is one file of 7 to 17 MB: no browser hidden inside, and nothing extra to install.
+
+<p align="center"><img src="docs/side.webp" width="100%" alt="At rest, with room on the disk. Charge: 6 MB of RAM, 0.03 s of processor in 10 minutes, 7 MB. G HUB and NGENUITY: 118 MB, 5.7 s, 1.2 GB. Mixer: 8 MB, 0 s, 7 MB. SteelSeries GG: 209 MB, 62 s, 1.3 GB. Snap: 6 MB, 0 s, 10 MB. ShareX: 16 MB, 0.06 s, 563 MB"></p>
+
+<p align="center"><sub><a href="docs/notes.md#how-light-they-are">How it was measured</a></sub></p>
+
 > [!NOTE]
 > Copies of Stash and Swap open on any PC with their own master password. Copies of Clips, and of the keys to Snap's upload places, open on a new PC with a moving password that you pick in Kit. [More about copies](docs/notes.md#backup)
 
@@ -26,7 +34,7 @@ With Rust 1.95 or newer: `cargo build --release`. More in the [notes](docs/notes
 
 ## Licence
 
-[MIT](LICENSE). The logos of Google Drive, OneDrive and Smooth belong to their owners. Smooth is made by [the Smooth project](https://github.com/fursonek/smooth), GPL-3.0. Other people's code is listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+[MIT](LICENSE). The logos of Google Drive, OneDrive, Smooth, HyperX, SteelSeries and ShareX belong to their owners. Smooth is made by [the Smooth project](https://github.com/fursonek/smooth), GPL-3.0. Other people's code is listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
 <br>
 

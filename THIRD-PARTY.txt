@@ -6,6 +6,9 @@ licence of this program doesn't cover them. Kit isn't made or approved by either
 The moving picture of Swap in assets/clips, and docs/first.webp, show pictures of games, trading cards and items. Those belong to their
 makers, and the MIT licence doesn't cover them either.
 
+The logos of HyperX, SteelSeries and ShareX in docs/side.webp belong to their owners. They only show which programs were measured, and the
+MIT licence doesn't cover them. Kit isn't made or approved by any of them, nor by Logitech.
+
 Smooth, the taskbar, is a program of its own by the Smooth project, under the GNU General Public License 3:
 https://github.com/fursonek/smooth. None of its code is in Kit. Kit gets the project's own, unchanged file from there when someone asks for
 it. The logo in assets/apps/smooth.png and what assets/clips/smooth.webp shows of Smooth are the project's, and the MIT licence of this
