@@ -66,13 +66,14 @@ Measured on one Windows 11 PC on 30 December 2026, everything at the same moment
 | Logitech G HUB 2026.8 | 94.1 MB | 1.2 s | 648 MB |
 | HyperX NGENUITY 2.38 | 23.8 MB | 4.5 s | 567 MB |
 | **Mixer** 0.6.2 | 7.7 MB | 0 s | 7.0 MB |
-| SteelSeries GG 126 | 208.7 MB | 61.5 s | 1,286 MB |
+| SteelSeries GG 126 | 208.7 MB | 61.5 s | 1,258 MB |
 | **Snap** 0.6.2 | 5.6 MB | 0 s | 10.1 MB |
 | ShareX 22.5 | 16.4 MB | 0.06 s | 563 MB |
 
 - RAM is what Task Manager shows, the middle of 21 readings, with every helper and service that belongs to a program.
 - 0 s means that Windows counted nothing in those 10 minutes.
-- The room on the disk is the program file for the apps, which is all there is. For the others it's the folder they're installed in, without what they keep elsewhere.
+- The room on the disk is the program file for the apps, which is all there is. For the others it's the folder they're installed in, without what they keep elsewhere, and without the 28 MB log that SteelSeries GG's installer left there. About 5 MB of ShareX's folder is left over from older versions.
+- Most of ShareX's 563 MB is what it brings along: its own copy of .NET (166 MB), ffmpeg for recording (161 MB), and AI models for reading text (66 MB). ShareX itself is about 35 MB. Snap leaves recording and reading text to Windows.
 - Charge is beside two programs, because it took both to see the battery of a Logitech mouse and a HyperX headset.
 - SteelSeries GG had Sonar on, its part for the sound of each app.
 - The others also do things these apps don't, such as setting up a mouse. What's compared is the everyday job.
