@@ -245,12 +245,28 @@ fn a_film_stands_still_where_nothing_should_move() {
 }
 
 #[test]
+fn where_the_icon_was_pressed_is_written_down_once_it_closes() {
+    let mut screen = popup();
+    screen.app.close();
+    let path = screen.folder.join("settings.json");
+    // It was pressed there before, and here nobody knows where it is.
+    screen.app.prefs.anchor = Some((7, 9));
+    screen.app.keep_prefs();
+    let before = fs::read(&path).unwrap();
+    screen.open(false);
+    assert!(screen.app.elsewhere && fs::read(&path).unwrap() == before, "the popup doesn't wait for that");
+    screen.app.close();
+    assert!(!screen.app.elsewhere && Prefs::load(&path).unwrap().anchor.is_none());
+}
+
+#[test]
 fn every_app_has_a_film() {
-    use image::AnimationDecoder;
     for (tool, film) in Tool::ALL.into_iter().map(|tool| (tool.name(), tool.film())).chain([(smooth::NAME, smooth::film())]) {
-        let frames = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(film)).unwrap().into_frames().collect_frames().unwrap();
-        let long: f64 = frames.iter().map(|frame| { let (parts, of) = frame.delay().numer_denom_ms(); f64::from(parts) / f64::from(of) / 1000.0 }).sum();
-        assert!(frames.len() > 60 && (6.0..17.0).contains(&long) && frames[0].buffer().dimensions() == (760, 432), "{tool:?} {} {long}", frames.len());
+        let mut film = image_webp::WebPDecoder::new(std::io::Cursor::new(film)).unwrap();
+        let (many, mut room) = (film.num_frames(), vec![0; 760 * 432 * 4]);
+        assert!(film.dimensions() == (760, 432) && film.output_buffer_size() == Some(room.len()), "{tool:?}");
+        let long: f64 = (0..many).map(|_| f64::from(film.read_frame(&mut room).unwrap()) / 1000.0).sum();
+        assert!(many > 60 && (6.0..17.0).contains(&long) && room.chunks(4).all(|dot| dot[3] == 255), "{tool:?} {many} {long}");
     }
 }
 
@@ -501,6 +517,152 @@ fn a_new_version_that_was_taken_back_isnt_offered_for_ever() {
     screen.app.fetch(Tool::Charge, None);
     screen.settle();
     assert_eq!(screen.app.updates(), [Tool::Snap]);
+}
+
+/// Closed, with new versions of Charge and Snap out, and wanted by themselves.
+fn by_itself() -> Screen {
+    let mut screen = kept(1.0, 2);
+    screen.app.prefs.renew = true;
+    screen
+}
+
+#[test]
+fn new_versions_come_by_themselves_only_if_wanted() {
+    for (check, renew) in [(true, false), (false, true), (true, true)] {
+        let mut screen = by_itself();
+        (screen.app.prefs.check, screen.app.prefs.renew) = (check, renew);
+        screen.app.check(false);
+        screen.settle();
+        let got = done(&screen).iter().filter(|what| what.starts_with("get ")).count();
+        assert_eq!(got, if renew { 2 } else { 0 }, "{:?}", done(&screen));
+        assert!(screen.app.toast.is_none(), "nobody asked, so nothing is said");
+    }
+}
+
+#[test]
+fn kit_itself_comes_last() {
+    let mut screen = by_itself();
+    found(&screen, renew::Stage::Found);
+    screen.open(false);
+    screen.app.check(false);
+    screen.settle();
+    assert!(done(&screen).is_empty() && screen.app.updates.stage() == renew::Stage::Found, "not while someone's looking");
+    screen.app.close();
+    // One that's open the whole time doesn't hold it up.
+    *screen.pc.used.lock().unwrap() = vec![Tool::Snap];
+    let since = Instant::now();
+    screen.app.renew();
+    while screen.app.updates.stage() == renew::Stage::Found {
+        screen.wait(0.1);
+        assert!(since.elapsed() < Duration::from_secs(20));
+    }
+    assert!(done(&screen).contains(&"get Charge".into()) && screen.app.getting.is_empty(), "{:?}", done(&screen));
+    assert_eq!(screen.app.updates.stage(), renew::Stage::Getting(0));
+}
+
+#[test]
+fn what_was_switched_on_only_for_that_goes_off_with_it() {
+    for before in [false, true] {
+        let mut screen = window(Section::Settings, View::All);
+        if before { screen.app.updates.turn(true) }
+        screen.press("Automatic updates");
+        assert!(screen.app.updates.on() && screen.app.prefs.renew);
+        screen.press("Automatic updates");
+        assert_eq!((screen.app.updates.on(), screen.app.prefs.looks()), (before, false));
+        // Not looking also means that nothing comes.
+        screen.press("Automatic updates");
+        screen.press("Advanced options");
+        screen.press("Look for new versions every day");
+        assert_eq!((screen.app.updates.on(), screen.app.prefs.looks()), (before, false));
+        screen.press("Look for new versions every day");
+        assert!(screen.app.prefs.check && !screen.app.prefs.renew);
+    }
+}
+
+#[test]
+fn an_app_in_use_gets_its_new_version_later() {
+    let mut screen = by_itself();
+    *screen.pc.used.lock().unwrap() = vec![Tool::Snap];
+    screen.app.check(false);
+    screen.settle();
+    assert_eq!(screen.app.updates(), [Tool::Snap]);
+    screen.app.renew();
+    screen.settle();
+    assert_eq!(screen.app.updates(), [Tool::Snap]);
+    screen.pc.used.lock().unwrap().clear();
+    screen.app.renew();
+    screen.settle();
+    assert!(screen.app.updates().is_empty() && screen.app.unasked.is_empty());
+    // The list shows which are new until it was seen.
+    assert_eq!(screen.app.prefs.fresh, [Tool::Charge, Tool::Snap]);
+    screen.window(Section::Apps, View::All);
+    screen.app.close();
+    assert!(screen.app.prefs.fresh.is_empty());
+}
+
+#[test]
+fn an_app_thats_opened_meanwhile_goes_on() {
+    let mut screen = by_itself();
+    *screen.pc.opens.lock().unwrap() = vec![Tool::Snap];
+    screen.app.check(false);
+    screen.settle();
+    assert_eq!(screen.app.updates(), [Tool::Snap]);
+    assert!(screen.app.toast.is_none() && screen.app.getting.is_empty());
+    // It isn't given up. And whoever presses Update means it.
+    screen.pc.opens.lock().unwrap().clear();
+    screen.app.renew();
+    screen.settle();
+    assert!(screen.app.updates().is_empty());
+    let mut screen = popup();
+    *screen.pc.opens.lock().unwrap() = Tool::ALL.into();
+    screen.app.check(false);
+    screen.settle();
+    screen.press("Update");
+    assert!(done(&screen).iter().any(|what| what.starts_with("get ")), "{:?}", done(&screen));
+}
+
+#[test]
+fn the_menu_takes_the_place_of_the_window() {
+    let mut screen = window(Section::Settings, View::All);
+    screen.open(true);
+    assert!(screen.app.panel.is_none() && screen.has("Quit Kit"), "{:?}", screen.words());
+}
+
+#[test]
+fn nothing_comes_by_itself_while_kit_is_open_or_if_an_app_stays() {
+    let mut screen = by_itself();
+    screen.app.prefs.stays = vec![Tool::Charge];
+    screen.open(false);
+    screen.app.check(false);
+    screen.settle();
+    assert!(done(&screen).is_empty(), "{:?}", done(&screen));
+    screen.app.open_window(Section::Apps, View::All);
+    screen.app.renew();
+    screen.settle();
+    assert!(done(&screen).is_empty(), "{:?}", done(&screen));
+    screen.app.put_away();
+    screen.app.panel = None;
+    screen.app.renew();
+    screen.settle();
+    assert_eq!(done(&screen).iter().filter(|what| what.starts_with("get ")).collect::<Vec<_>>(), ["get Snap"]);
+}
+
+#[test]
+fn what_didnt_work_by_itself_isnt_tried_over_and_over() {
+    let mut screen = by_itself();
+    *screen.pc.unsigned.lock().unwrap() = vec![Tool::Charge, Tool::Snap];
+    screen.app.check(false);
+    screen.settle();
+    assert!(screen.app.toast.is_none() && screen.app.updates().len() == 2);
+    screen.pc.unsigned.lock().unwrap().clear();
+    screen.app.renew();
+    screen.settle();
+    assert!(done(&screen).is_empty(), "{:?}", done(&screen));
+    // An even newer one is.
+    screen.app.prefs.newest.get_mut(&Tool::Snap).unwrap().version = "0.4.1".into();
+    screen.app.renew();
+    screen.settle();
+    assert!(done(&screen).contains(&"get Snap".into()));
 }
 
 #[test]
@@ -780,9 +942,7 @@ fn it_says_what_is_wrong_and_once_that_copying_stopped() {
     screen.press("Copy now");
     assert!(screen.has("Google Drive isn’t there"));
     screen.app.frozen = Some(screen.pc.now + 4 * DAY);
-    screen.app.copy_if_due();
-    screen.settle();
-    assert!(screen.app.prefs.told);
+    until_told(&mut screen);
     fs::rename(screen.pc.home.join("gone"), screen.pc.google()).unwrap();
     screen.pc.change(Tool::Charge, 4);
     screen.app.copy_if_due();
@@ -835,12 +995,81 @@ fn a_new_app_is_no_reason_to_say_that_copying_stopped() {
     // Nor is a new place that isn't there for a moment. After some days it is.
     screen.app.prefs.states.clear();
     fs::rename(screen.pc.google(), screen.pc.home.join("gone")).unwrap();
-    for (gone, told) in [(3600, false), (2 * DAY, false), (4 * DAY, true)] {
+    for gone in [3600, 2 * DAY] {
         screen.app.frozen = Some(screen.pc.now + gone);
+        for _ in 0..5 {
+            screen.app.copy_if_due();
+            screen.settle();
+        }
+        assert!(!screen.app.prefs.told, "{gone}");
+    }
+    screen.app.frozen = Some(screen.pc.now + 4 * DAY);
+    screen.app.copy_if_due();
+    screen.settle();
+    assert!(screen.app.prefs.told);
+}
+
+/// Tries for about half an hour, as something that's only starting along with Windows takes a while.
+fn until_told(screen: &mut Screen) {
+    let mut minutes = 0;
+    loop {
         screen.app.copy_if_due();
         screen.settle();
-        assert_eq!(screen.app.prefs.told, told, "{gone}");
+        if screen.app.prefs.told { break }
+        let next = screen.app.next_look() / 60_000;
+        assert!((2..60).contains(&next) && minutes < 60, "{next} {minutes}");
+        minutes += next;
+        screen.app.frozen = screen.app.frozen.map(|now| now + u64::from(next) * 60);
     }
+    assert!((25..40).contains(&minutes), "{minutes}");
+}
+
+#[test]
+fn a_place_that_never_answers_is_said() {
+    let mut screen = popup();
+    screen.app.frozen = Some(screen.pc.now + 5 * DAY);
+    // Google's drive holds on to it: nothing comes back.
+    screen.app.keeping.copying = Some(Tool::Mixer);
+    let look = |screen: &mut Screen| {
+        screen.tell.send(Event::Due).unwrap();
+        screen.settle();
+    };
+    look(&mut screen);
+    assert!(screen.has("Copying Mixer") && !screen.app.prefs.told, "the PC may only have been asleep");
+    look(&mut screen);
+    assert!(screen.has("Google Drive doesn’t answer") && screen.has("Last copied 5 days ago") && screen.app.prefs.told, "{:?}", screen.words());
+    assert_eq!(screen.app.next_look(), HOUR);
+    // One that goes on after all is fine again.
+    screen.app.copied_all(false);
+    look(&mut screen);
+    assert!(screen.has("Everything is safe") && !screen.app.prefs.told, "{:?}", screen.words());
+}
+
+#[test]
+fn a_place_that_comes_a_little_later_is_tried_again_soon() {
+    let mut screen = popup();
+    // The PC was off for some days, and Google's program is still starting.
+    fs::rename(screen.pc.google(), screen.pc.home.join("gone")).unwrap();
+    screen.app.frozen = Some(screen.pc.now + 5 * DAY);
+    screen.app.copy_if_due();
+    screen.settle();
+    assert!(screen.has("Google Drive isn’t there") && !screen.app.prefs.told, "nobody has to be told of that yet");
+    assert_eq!(screen.app.next_look(), 120_000);
+    fs::rename(screen.pc.home.join("gone"), screen.pc.google()).unwrap();
+    screen.app.frozen = Some(screen.pc.now + 5 * DAY + 120);
+    screen.app.copy_if_due();
+    screen.settle();
+    assert!(screen.has("Everything is safe") && !screen.app.prefs.told);
+    assert_eq!(screen.app.next_look(), 50 * 60_000);
+    // One that never comes is tried less and less.
+    fs::rename(screen.pc.google(), screen.pc.home.join("gone")).unwrap();
+    let waits: Vec<u32> = (1..8).map(|n| {
+        screen.app.frozen = Some(screen.pc.now + 5 * DAY + n * 3600);
+        screen.app.copy_if_due();
+        screen.settle();
+        screen.app.next_look() / 60_000
+    }).collect();
+    assert_eq!(waits, [2, 4, 8, 16, 32, 60, 60]);
 }
 
 #[test]
@@ -911,10 +1140,10 @@ fn settings_do_what_they_say_and_are_kept() {
     assert!(!screen.app.prefs.check, "it goes online only if someone wants that");
     screen.press("Every day");
     screen.press("1 year");
-    screen.press("Look for new versions every day");
+    screen.press("Automatic updates");
     screen.press("Soft");
     let kept = Prefs::load(&screen.app.folder.join("settings.json")).unwrap();
-    assert!(kept.often == Often::Daily && kept.days == 365 && kept.check && kept.sounds == 35);
+    assert!(kept.often == Often::Daily && kept.days == 365 && kept.renew && !kept.check && kept.sounds == 35);
     assert_eq!(kept, screen.app.prefs);
     screen.press("Advanced options");
     screen.press("Animations");

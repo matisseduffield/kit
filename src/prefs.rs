@@ -66,8 +66,14 @@ pub struct Prefs {
 
     /// Those that stay as they are: no newer version is offered or got.
     pub stays: Vec<App>,
-    /// Looks for new versions once a day. The only thing that goes online by itself, so it's off until someone wants it.
+    /// Looks for new versions once a day. Only this and the next go online by themselves, so they're off until someone wants them.
     pub check: bool,
+    /// The same, and what it finds is put in place too, once nobody's using that app. Also what's new of Kit itself.
+    pub renew: bool,
+    /// Whether that's the only reason why Kit asks about itself.
+    pub own: bool,
+    /// Those that got newer by themselves, until someone has seen the list.
+    pub fresh: Vec<App>,
     pub checked: u64,
     /// What was newest of each then.
     pub newest: HashMap<App, Newer>,
@@ -90,7 +96,7 @@ impl Default for Prefs {
         Self {
             anchor: None, started: false, seen: HashMap::new(),
             place: None, often: Often::Hourly, days: 90, left_out: vec![], states: HashMap::new(), tell: true, told: false, waits: None,
-            stays: vec![], check: false, checked: 0, newest: HashMap::new(),
+            stays: vec![], check: false, renew: false, own: false, fresh: vec![], checked: 0, newest: HashMap::new(),
             first: First::Apps, sounds: 0, advanced: false, still: false, install: None, damaged: false,
         }
     }
@@ -122,6 +128,8 @@ impl Prefs {
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> { disk::write(path, &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?) }
+
+    pub fn looks(&self) -> bool { self.check || self.renew }
 
     pub fn copies(&self, app: App) -> bool { !self.left_out.contains(&app) }
 

@@ -246,7 +246,7 @@ pub fn copy(app: App, from: &Path, home: &Path, now: i64, days: Option<u32>, fre
     let size = parts.iter().map(|part| part.size).chain(own.values().copied()).sum();
     if let Some((last, path)) = &newest {
         let same = last.files == parts && last.pool.len() == own.len() && last.pool.iter().all(|part| own.get(&part.name) == Some(&part.size));
-        if same && is_whole(path, last, &there) && (!before || is_right(path, last)) { return Ok(Done { new: false, copies: stamps(home).len(), size }) }
+        if same && is_whole(path, last, &there) && (!before || is_right(path, last)) { return Ok(Done { new: false, copies: all.len(), size }) }
     }
 
     clear_halves(home);
@@ -300,13 +300,15 @@ fn thin(app: App, home: &Path, now: i64, days: u32) {
         if fs::rename(home.join(name), &going).is_ok() { let _ = fs::remove_dir_all(&going); }
     }
     let Some(shared) = app.keeps().pool.map(|name| home.join(name)) else { return };
-    let mut wanted = HashSet::new();
+    let mut unwanted: HashSet<String> = pool(&shared).unwrap_or_default().into_keys().collect();
+    // The newest first, as those have nearly all of them. The older ones needn't be read then, which a cloud folder may have to fetch.
     for (_, path) in stamps(home) {
+        if unwanted.is_empty() { return }
         // If even one can't say what it needs, everything stays.
         let Some(about) = about(&path) else { return };
-        wanted.extend(about.pool.into_iter().map(|part| part.name));
+        for part in about.pool { unwanted.remove(&part.name); }
     }
-    for name in pool(&shared).unwrap_or_default().into_keys().filter(|name| !wanted.contains(name)) { let _ = fs::remove_file(shared.join(name)); }
+    for name in unwanted { let _ = fs::remove_file(shared.join(name)); }
 }
 
 // ------------------------------------------------------------ putting back

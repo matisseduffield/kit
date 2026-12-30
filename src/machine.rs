@@ -33,7 +33,15 @@ pub const ELSEWHERE: &str = "It’s only on its web page for now";
 
 /// How far getting something is, in thousandths.
 #[derive(Default)]
-pub struct Progress { pub part: AtomicU32, pub stop: AtomicBool }
+pub struct Progress {
+    pub part: AtomicU32,
+    pub stop: AtomicBool,
+    /// Whether nobody asked for it. Then an app that's in use by the time it would have to stop goes on as it is.
+    pub unasked: bool,
+}
+
+/// What getting says of such an app.
+pub const USED: &str = "It’s being used";
 
 pub trait Machine: Guard + Send + Sync {
     /// What this PC is called.
@@ -64,6 +72,10 @@ pub trait Machine: Guard + Send + Sync {
     /// Gets the newest version of an app, checks it, and puts it in the place of the one that's `there`, or else in this folder. A new app is
     /// started, and so is one that was running. If it doesn't start, the one from before is back. Gives back where it is.
     fn get(&self, _: App, _: Option<&Path>, _: &Path, _: &Progress) -> Result<PathBuf, String> { Err("Not yet".into()) }
+    /// Whether an app would lose something if it stopped now: a window of it is open, it records, or it doesn't say that it's free.
+    fn in_use(&self, _: App) -> bool { false }
+    /// Whether something fills the whole screen, such as a game, so that nothing else should happen.
+    fn is_busy(&self) -> bool { false }
     /// The usual folder for new apps.
     fn usual(&self) -> PathBuf;
 
@@ -101,6 +113,10 @@ pub struct MadeUp {
     pub apps: Mutex<HashMap<App, Found>>,
     pub newest: Mutex<HashMap<App, Newer>>,
     pub running: Mutex<Vec<App>>,
+    /// Those that someone's using.
+    pub used: Mutex<Vec<App>>,
+    /// Those that someone opens just when their new version is there.
+    pub opens: Mutex<Vec<App>>,
     /// Those that can't be got yet.
     pub unsigned: Mutex<Vec<App>>,
     /// Those that can't be asked about.
@@ -128,7 +144,7 @@ impl Default for MadeUp {
         let home = std::env::temp_dir().join(format!("kit-made-up-{}-{}", std::process::id(), MANY.fetch_add(1, Relaxed)));
         let pc = Self {
             now: 1_798_468_012, who: Mutex::new("sam".into()), apps: Default::default(), newest: Default::default(), running: Mutex::new(App::ALL.into()),
-            google: true.into(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), smooth: Default::default(), old: false.into(), goes: true.into(), home,
+            google: true.into(), used: Default::default(), opens: Default::default(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), smooth: Default::default(), old: false.into(), goes: true.into(), home,
         };
         let _ = fs::remove_dir_all(&pc.home);
         for folder in ["My Drive", "OneDrive", "D"] { fs::create_dir_all(pc.home.join(folder)).expect("a temporary folder") }
@@ -236,6 +252,7 @@ impl Machine for MadeUp {
     }
 
     fn can_get(&self) -> bool { true }
+    fn in_use(&self, app: App) -> bool { self.used.lock().unwrap().contains(&app) }
     fn newest(&self) -> Result<(HashMap<App, Newer>, Vec<App>), String> {
         let silent = self.silent.lock().unwrap().clone();
         Ok((self.newest.lock().unwrap().clone().into_iter().filter(|(app, _)| !silent.contains(app)).collect(), silent))
@@ -243,6 +260,7 @@ impl Machine for MadeUp {
 
     fn get(&self, app: App, _: Option<&Path>, folder: &Path, progress: &Progress) -> Result<PathBuf, String> {
         if self.unsigned.lock().unwrap().contains(&app) { return Err(ELSEWHERE.into()) }
+        if progress.unasked && self.opens.lock().unwrap().contains(&app) { return Err(USED.into()) }
         progress.part.store(1000, Relaxed);
         let mut apps = self.apps.lock().unwrap();
         let exe = apps.get(&app).map_or_else(|| folder.join(app.name()).join(format!("{}.exe", app.name())), |found| found.exe.clone());

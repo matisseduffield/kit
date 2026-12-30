@@ -6,6 +6,11 @@ use kit::{disk, moving::{self, Here, Note}, stamp};
 /// Without a copy for this long, something's wrong.
 const LONG: u64 = 3 * DAY;
 
+/// How soon it's tried again if the place wasn't there or a file was in use, in seconds: that may be over in a moment, such as when
+/// Google's program is still starting along with Windows. The wait doubles, and after this many times it's once an hour.
+const AGAIN: u64 = 120;
+const TIMES: u32 = 5;
+
 /// After how many seconds a copy is due. A little less than what's said, as it's only looked at now and then.
 fn due(often: Often) -> u64 { if often == Often::Hourly { 50 * 60 } else { 23 * 3600 } }
 
@@ -15,6 +20,11 @@ pub struct Keeping {
     pub copying: Option<Tool>,
     /// Whether it's to be done again once it has ended, as the place has changed meanwhile.
     pub again: bool,
+    /// How many times it was looked at, about once an hour, while one app was being copied. Google's own drive can hold on to whoever
+    /// writes there for ever.
+    pub looks: u32,
+    /// How many times in a row something was only in the way.
+    pub tries: u32,
     /// The copies of one app.
     pub copies: Option<(Tool, Vec<Copy>)>,
     /// Whether they couldn't be looked at, as the place isn't there.
@@ -42,6 +52,9 @@ pub fn ago(at: u64, now: u64) -> String {
         gone => some(gone / DAY, "day"),
     }
 }
+
+/// What can be over by itself in a moment.
+fn passes(trouble: &Trouble) -> bool { matches!(trouble, Trouble::Away | Trouble::Busy) }
 
 /// `Yesterday, 11:02 pm`. Both are by the clock on the wall.
 pub fn when(at: i64, now: i64) -> String {
@@ -149,6 +162,7 @@ impl App {
         let old = || format!("Last copied {}", ago(oldest.unwrap_or(0), self.now()));
         let (colour, words, below, since) = match self.keeping.copying {
             _ if self.found.is_none() => (TEAL, "Looking".into(), name, None),
+            Some(_) if self.hangs() => (ORANGE, format!("{name} doesn’t answer"), if oldest == Some(0) { "Nothing’s copied yet".into() } else { old() }, None),
             Some(tool) => (TEAL, format!("Copying {}", tool.name()), name, None),
             None if kept.is_empty() => (TEAL, "Nothing to copy".into(), name, None),
             None if !bad.is_empty() && kept.iter().all(|tool| self.trouble(*tool) == Some(&Trouble::Away)) => (ORANGE, self.why(&Trouble::Away), if oldest == Some(0) { "Nothing’s copied yet".into() } else { old() }, None),
@@ -179,13 +193,39 @@ impl App {
         if due.iter().any(|tool| now.saturating_sub(self.sure(*tool)) >= long) { self.copy_these(due, false) }
     }
 
+    /// Whether an app is being copied for more than an hour. One look alone can also come right after the PC was asleep.
+    fn hangs(&self) -> bool { self.keeping.copying.is_some() && self.keeping.looks > 1 }
+
+    /// Something's due. If it's still being copied since the last time, that has to be said by now, as nothing else will.
+    pub(super) fn looked_after(&mut self) {
+        self.keeping.looks = if self.keeping.copying.is_some() { self.keeping.looks.saturating_add(1) } else { 0 };
+        if self.hangs() { self.tell_if_late() }
+    }
+
+    /// Once, until there are new copies again.
+    fn tell_if_late(&mut self) {
+        if !self.is_late() || !self.prefs.tell || self.prefs.told { return }
+        self.prefs.told = true;
+        self.keep_prefs();
+        platform::notify(tray_picture(), "Your apps aren’t being copied".into(), self.summary().words);
+    }
+
     /// In how many seconds the next copy is due. None if that's not known, or if it's just being tried.
     pub(super) fn next_copy(&self) -> Option<u64> {
         if !self.copies_by_itself() || self.keeping.copying.is_some() { return None }
-        // One that didn't work waits for the next hour.
-        let fine = |tool: &Tool| self.prefs.states.get(tool).is_none_or(|state| state.trouble.is_none());
-        self.kept().into_iter().filter(fine).map(|tool| (self.sure(tool) + due(self.prefs.often)).saturating_sub(self.now())).min()
+        self.kept().into_iter().filter_map(|tool| {
+            let next = (self.sure(tool) + due(self.prefs.often)).saturating_sub(self.now());
+            match self.prefs.states.get(&tool).and_then(|state| state.trouble.as_ref()) {
+                None => Some(next),
+                Some(trouble) if passes(trouble) && (1..=TIMES).contains(&self.keeping.tries) => Some(next.max(AGAIN << (self.keeping.tries - 1))),
+                // Any other that didn't work waits for the next hour.
+                Some(_) => None,
+            }
+        }).min()
     }
+
+    /// Whether it may still be in the way for just a moment, so that there's nothing to say about it yet.
+    fn may_pass(&self) -> bool { (1..TIMES).contains(&self.keeping.tries) && self.expected().iter().filter_map(|tool| self.trouble(*tool)).all(passes) }
 
     pub(super) fn copy_all(&mut self, sure: bool) { self.copy_these(self.kept(), sure) }
 
@@ -193,7 +233,7 @@ impl App {
     pub(super) fn copy_these(&mut self, tools: Vec<Tool>, sure: bool) {
         let Some(place) = self.prefs.place.clone() else { return };
         if self.keeping.copying.is_some() || self.keeping.going_back.is_some() || tools.is_empty() || self.moving.trip.as_ref().is_some_and(|trip| trip.is_going()) { return }
-        self.keeping.copying = Some(tools[0]);
+        (self.keeping.copying, self.keeping.looks) = (Some(tools[0]), 0);
         let (days, now) = (self.prefs.days, self.now());
         let (tell, ctx) = (self.tell.clone(), self.ctx.clone());
         // By itself it only goes on where it began.
@@ -236,12 +276,14 @@ impl App {
     }
 
     pub(super) fn copied_all(&mut self, sure: bool) {
-        self.keeping.copying = None;
+        (self.keeping.copying, self.keeping.looks) = (None, 0);
+        self.keeping.tries = if self.kept().into_iter().any(|tool| self.trouble(tool).is_some_and(passes)) { self.keeping.tries.saturating_add(1) } else { 0 };
         self.keep_prefs();
         if std::mem::take(&mut self.keeping.again) {
             self.copy_all(true);
             return;
         }
+        if self.keeping.tries > 0 { self.watch() }
         if let Some((tool, _)) = &self.keeping.copies { self.see_copies(*tool) }
         self.go_on();
         let bad = self.kept().into_iter().any(|tool| self.trouble(tool).is_some());
@@ -249,13 +291,11 @@ impl App {
             self.sound(if bad { Sound::No } else { Sound::Done });
             if !bad { motion::begin(&self.ctx, cheered()) }
         }
+        self.renew();
         if !self.is_late() {
             if std::mem::take(&mut self.prefs.told) { self.keep_prefs() }
-        } else if self.prefs.tell && !self.prefs.told && !sure {
-            self.prefs.told = true;
-            self.keep_prefs();
-            let said = self.summary();
-            platform::notify(tray_picture(), "Your apps aren’t being copied".into(), said.words);
+        } else if !sure && !self.may_pass() {
+            self.tell_if_late();
         }
     }
 

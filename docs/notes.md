@@ -7,7 +7,7 @@ Gets, updates and backs up the eight small taskbar apps. Windows, Rust, eframe/e
 - `machine.rs` is the PC as the app sees it. `win.rs` is the real one, and the only file that starts, stops, gets or removes an app.
 - `smooth.rs` says which Smooth is got, and what it has to be.
 - `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `smooth_page.rs`, `backup_page.rs`, `move_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
-- `popup/` has the shared parts for the icon, the popup and how things move. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
+- `popup/` has the shared parts for the icon, the popup and how things move. The window is drawn with Direct3D 11 (`run.rs`, `d3d.rs`), and the graphics card is let go of 20 seconds after it closed, which is most of the memory. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
 
 ## Backup
 
@@ -41,7 +41,7 @@ How it's locked, in short (the details are on top of `src/moving.rs`):
 
 ## Getting and updating
 
-Kit goes online only for **Check for updates**, **Get** and **Update**, and once a day if "Look for new versions every day" is switched on. It's off until then. It only talks to GitHub, which sees an address and which app was asked about, as with any download.
+Kit goes online only for **Check for updates**, **Get** and **Update**, and once a day if "Automatic updates" is switched on, or "Look for new versions every day" under "Advanced options". Both are off at first. It only talks to GitHub, which sees an address and which app was asked about, as with any download.
 
 - Beside each release there's a small text, `update.txt`, with the version, the size and the SHA-256 of the program. It's signed (ECDSA, P-256, by Windows' own code). The public half of the key is `KEYS` in `renew/src/lib.rs`. Another app's text, an older version, or a program with one bit changed is refused before anything is run. Windows' virus scanner sees it too.
 - A new app goes to `%LOCALAPPDATA%\Programs\<app>`, or to a folder you choose. One that's there already is updated where it is.
@@ -49,7 +49,9 @@ Kit goes online only for **Check for updates**, **Get** and **Update**, and once
 - "Offer new versions", behind the advanced options on an app's page, leaves that app the way it is.
 - **Remove** moves only the program to the Recycle Bin. What the app keeps stays on the PC.
 
-New versions of Kit itself are off until someone switches on "Tell me about new versions" on its About page. Then it asks once a day, and shows a badge on the popup's corner, as the other apps do. It replaces itself in the same way, but never while it's getting, removing or copying something.
+New versions of Kit itself are off until someone switches on "Tell me about new versions" on its About page, or "Automatic updates". Then it asks once a day, and shows a badge on the popup's corner, as the other apps do. It replaces itself in the same way, but never while it's getting, removing or copying something.
+
+With "Automatic updates" switched on, Kit also puts in place what it found: the same checked download, only for apps without a visible window (Snap has one for as long as it records), for Stash and Swap only while they say that nothing would be lost (a window property `Free` on the window of their icon), not while something fills the screen, and not while Kit itself is open or copying. Each version is tried once that way, and Kit itself comes last. A blue dot in the list shows which ones are new, until the list was seen.
 
 ## Smooth
 

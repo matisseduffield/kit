@@ -4,7 +4,7 @@
 <sub>One small program that gets the other eight for you. No account. Online only when it gets apps or looks for new versions.</sub></p>
 
 - **Get** all eight apps, or just the ones you want, in one go.
-- **Update** them from one list. Every download is checked first, and the old one comes back if the new one doesn't start.
+- **Update** them from one list, or switch on automatic updates. Every download is checked first, and the old one comes back if the new one doesn't start.
 - **Back up** what they keep, every hour, to Google Drive, OneDrive, another drive or any folder.
 - **Go back** to an older copy when something went wrong. How it is now is copied first.
 - **Move** to a new PC: get Kit there, and it brings back your apps, with your passwords and scenes.

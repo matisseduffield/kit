@@ -83,11 +83,11 @@ impl App {
         title(ui, room, "Settings");
         let before = self.prefs.clone();
         let sure = self.panel.as_ref().is_some_and(|panel| panel.sure);
-        const MORE: f32 = 4.0;
         let shown = motion::turn(&ctx, Id::unique("advanced shown"), self.prefs.advanced, motion::SMOOTH);
         let gets = self.machine.can_get();
+        let extra = if gets { 5.0 } else { 4.0 };
         let highs = [if gets { 4.0 } else { 3.0 }, 4.0].map(|rows| rows * ROW + 8.0);
-        let last = ROW + 8.0 + MORE * ROW * shown;
+        let last = ROW + 8.0 + extra * ROW * shown;
         let all = highs[0] + highs[1] + 2.0 * GAP + last;
         let list = Rect::from_min_max(pos2(room.left(), TOP), pos2(room.right(), WINDOW.y - EDGE));
         let Some(panel) = &mut self.panel else { return };
@@ -113,10 +113,7 @@ impl App {
         if rows.switch(Icon::Windows, BLUE, "Start with Windows", self.along) { self.flip_along() }
         if let Some(first) = rows.choose(Icon::Screen, VIOLET, "Open on", &[(First::Apps, "Apps"), (First::Backup, "Backup")], self.prefs.first) { self.prefs.first = first }
         if let Some(loud) = rows.choose(Icon::Speaker, PINK, "Sounds", &[(0, "Off"), (35, "Soft"), (80, "Normal")], self.prefs.sounds) { self.prefs.sounds = loud }
-        if gets && rows.switch(Icon::Down, BLUE, "Look for new versions every day", self.prefs.check) {
-            self.prefs.check = !self.prefs.check;
-            if self.prefs.check { self.check(false) }
-        }
+        if gets && rows.switch(Icon::Down, BLUE, "Automatic updates", self.prefs.renew) { self.set_renew(!self.prefs.renew) }
 
         let mut rows = next(highs[1]);
         let name = self.prefs.place.as_ref().map_or("Choose".into(), Place::name);
@@ -132,12 +129,17 @@ impl App {
         }
         if shown > 0.0 {
             // Only as much of them as the card has room for by now.
-            let card = Rect::from_min_size(rows.rect.min, vec2(list.width(), MORE * ROW * shown));
+            let card = Rect::from_min_size(rows.rect.min, vec2(list.width(), extra * ROW * shown));
             let more = part(ui, card.intersect(list));
             let mut rows = Rows { ui: &more, rect: rows.rect, first: false };
             if rows.switch(Icon::Video, PINK, "Animations", !self.prefs.still) {
                 self.prefs.still = !self.prefs.still;
                 motion::settle(self.prefs.still);
+            }
+            // Without the other it only says what's new. There's no putting it in place without looking.
+            if gets && rows.switch(Icon::Down, LEAF, "Look for new versions every day", self.prefs.looks()) {
+                self.prefs.check = !self.prefs.looks();
+                if self.prefs.check { self.check(false) } else { self.set_renew(false) }
             }
             let (own, usual) = (self.prefs.install.clone(), self.machine.usual());
             let words = if own.is_some() { ["Show", "Usual place"] } else { ["Show", "Change"] };

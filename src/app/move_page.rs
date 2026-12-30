@@ -242,6 +242,7 @@ impl App {
         let nothing = trip.done.is_empty();
         if !self.prefs.started && !nothing {
             if let Some(note) = &note { note.put_in(&mut self.prefs) }
+            if self.prefs.renew { self.set_renew(true) }
             self.prefs.started = true;
             if !self.along && note.is_none_or(|note| note.starts()) { self.flip_along() }
         }

@@ -3,7 +3,7 @@ members = [".", "popup", "renew"]
 
 [package]
 name = "kit"
-version = "0.5.3"
+version = "0.5.6"
 edition = "2024"
 description = "Gets, updates and backs up the small taskbar apps"
 license = "MIT"
@@ -16,8 +16,9 @@ trial = ["renew/trial"]
 [dependencies]
 popup = { path = "popup" }
 renew = { path = "renew" }
-eframe = { version = "0.38", default-features = false, features = ["accesskit", "glow"] }
-image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+eframe = { version = "0.38", default-features = false, features = ["accesskit"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+image-webp = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -29,7 +30,7 @@ zeroize = "1.9"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
-  "Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_Debug",
+  "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Diagnostics_Debug",
   "Win32_System_Memory", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_Shell", "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",
 ] }
@@ -47,7 +48,31 @@ winresource = "0.1"
 [profile.dev.package."*"]
 opt-level = 2
 
+# Small, except for what draws (vello_cpu and vello_common draw the letters), unpacks the films, adds up the copies, and makes a key of
+# the moving password.
 [profile.release.package."*"]
+opt-level = "s"
+[profile.release.package.popup]
+opt-level = 3
+[profile.release.package.egui]
+opt-level = 3
+[profile.release.package.epaint]
+opt-level = 3
+[profile.release.package.vello_cpu]
+opt-level = 3
+[profile.release.package.vello_common]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.sha2]
+opt-level = 3
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.release.package.chacha20]
+opt-level = 3
+[profile.release.package.poly1305]
 opt-level = 3
 
 [profile.release]

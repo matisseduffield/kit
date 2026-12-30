@@ -163,16 +163,19 @@ impl App {
             write(painter, left + vec2(0.0, 9.5), does, medium(12.5), 240.0, QUIET);
             (row, Rect::from_min_size(rect.right_center() - vec2(94.0, 15.0), vec2(80.0, 30.0)), answer.clicked() && opens)
         };
-        let version = |row: &egui::Ui, button: Rect, version: &str| { write_to(row.painter(), button.left_center() - vec2(17.0, 0.0), version, medium(13.0), 80.0, QUIET); };
+        let version = |row: &egui::Ui, button: Rect, version: &str, fresh: bool| {
+            let words = write_to(row.painter(), button.left_center() - vec2(17.0, 0.0), version, medium(13.0), 80.0, if fresh { TEXT } else { QUIET });
+            if fresh { row.painter().circle_filled(words.left_center() - vec2(10.0, 0.0), 3.5, BLUE); }
+        };
         let rows: Vec<_> = Tool::ALL.into_iter().enumerate().map(|(n, tool)| (tool, row(n, tool.name(), tool.does(), tool.picture(), self.is_here(tool)))).collect();
         let last = more.then(|| row(Tool::ALL.len(), smooth::NAME, smooth::DOES, smooth::picture(), true));
         for (tool, (row, button, pressed)) in rows {
-            if let Some(found) = self.get(tool) { version(&row, button, &found.version) }
+            if let Some(found) = self.get(tool) { version(&row, button, &found.version, self.prefs.fresh.contains(&tool)) }
             self.deed(&row, button, tool);
             if pressed && self.panel.is_some() { self.turn_to(Section::Apps, View::One(tool)) }
         }
         if let Some((row, button, pressed)) = last {
-            if let Some(found) = &self.smooth.here { version(&row, button, &found.version) }
+            if let Some(found) = &self.smooth.here { version(&row, button, &found.version, false) }
             self.smooth_deed(&row, button);
             if pressed && self.panel.is_some() { self.turn_to(Section::Apps, View::Smooth) }
         }

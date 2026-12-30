@@ -3,7 +3,7 @@
 use crate::{
     apps::App,
     backup::Guard,
-    machine::{ELSEWHERE, Found, Machine, Newer, Offer, Progress},
+    machine::{ELSEWHERE, Found, Machine, Newer, Offer, Progress, USED},
     prefs::Kind,
     smooth,
 };
@@ -15,9 +15,11 @@ use std::{
     sync::atomic::Ordering::Relaxed,
     time::Duration,
 };
+use windows_sys::core::BOOL;
 use zeroize::{Zeroize, Zeroizing};
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, HWND, LocalFree, WAIT_OBJECT_0},
+    Foundation::{CloseHandle, HWND, LPARAM, LocalFree, RECT, WAIT_OBJECT_0},
+    Graphics::{Dwm::{DWM_CLOAKED_APP, DWMWA_CLOAKED, DwmGetWindowAttribute}, Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow}},
     Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
     Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetFileVersionInfoSizeW, GetFileVersionInfoW, GetLogicalDrives, GetVolumeInformationW, VS_FIXEDFILEINFO, VerQueryValueW},
     System::{
@@ -27,7 +29,7 @@ use windows_sys::Win32::{
         Registry::*,
         Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, WaitForSingleObject},
     },
-    UI::{Shell::*, WindowsAndMessaging::{FindWindowW, GetForegroundWindow, GetWindowThreadProcessId, SW_SHOWNORMAL}},
+    UI::{Shell::*, WindowsAndMessaging::{EnumWindows, FindWindowW, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetPropW, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_SHOWNORMAL, WS_CAPTION}},
 };
 
 pub struct Real;
@@ -215,6 +217,69 @@ pub fn has_keyboard() -> bool {
 fn window(app: App) -> Option<HWND> {
     let window = unsafe { FindWindowW(wide(&format!("{}Tray", app.name())).as_ptr(), null()) };
     (!window.is_null()).then_some(window)
+}
+
+/// Whether a window is where someone could see it, also on another desktop, or minimised. While they're closed our apps keep theirs far off
+/// to the side, or cloaked by themselves, and to Windows it's shown then too. So is an empty one that winit has for itself.
+fn is_out(window: HWND) -> bool {
+    unsafe {
+        let (mut cloaked, mut name) = (0_u32, [0; 32]);
+        let long = GetClassNameW(window, name.as_mut_ptr(), 32) as usize;
+        if String::from_utf16_lossy(&name[..long]) == "Winit Thread Event Target" { return false }
+        DwmGetWindowAttribute(window, DWMWA_CLOAKED as u32, (&raw mut cloaked).cast(), 4);
+        IsWindowVisible(window) != 0 && cloaked & DWM_CLOAKED_APP == 0 && (IsIconic(window) != 0 || !MonitorFromWindow(window, MONITOR_DEFAULTTONULL).is_null())
+    }
+}
+
+/// Whether any window of an app can be seen, also a small one that says it's recording.
+fn is_seen(app: App) -> bool {
+    struct Look { id: u32, seen: bool }
+    unsafe extern "system" fn each(window: HWND, look: LPARAM) -> BOOL {
+        unsafe {
+            let (look, mut id) = (&mut *(look as *mut Look), 0);
+            GetWindowThreadProcessId(window, &mut id);
+            look.seen |= id == look.id && is_out(window);
+            i32::from(!look.seen)
+        }
+    }
+    let Some(tray) = window(app) else { return false };
+    let mut look = Look { id: 0, seen: false };
+    unsafe {
+        GetWindowThreadProcessId(tray, &mut look.id);
+        EnumWindows(Some(each), std::ptr::from_mut(&mut look) as LPARAM);
+    }
+    look.seen
+}
+
+/// Stash and Swap would lock if they stopped, so whoever's in the middle of something would have to type a password again. While nothing
+/// would be lost they put `FREE` on the window of their icon. It's missing in every other case, also in versions from before it.
+fn is_not_free(app: App) -> bool {
+    const FREE: &str = "Free";
+    matches!(app, App::Stash | App::Swap) && window(app).is_some_and(|window| unsafe { GetPropW(window, wide(FREE).as_ptr()) }.is_null())
+}
+
+/// Whether what's in front fills its whole screen, such as a game or a film. Windows' own answer to that also counts what lies behind
+/// everything, such as a moving wallpaper or Smooth, and would say so for ever.
+fn is_busy() -> bool {
+    unsafe {
+        let mut state = 0;
+        if SHQueryUserNotificationState(&mut state) >= 0 && matches!(state, QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE) { return true }
+        fills(GetForegroundWindow())
+    }
+}
+
+/// A window with a title that's only as big as it gets doesn't count, nor does the desktop.
+fn fills(window: HWND) -> bool {
+    unsafe {
+        if window.is_null() || window == GetShellWindow() || IsWindowVisible(window) == 0 || GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION { return false }
+        let mut name = [0; 32];
+        let long = GetClassNameW(window, name.as_mut_ptr(), 32) as usize;
+        if matches!(String::from_utf16_lossy(&name[..long]).as_str(), "Progman" | "WorkerW" | "SmoothShell") { return false }
+        let (mut at, mut screen) = (std::mem::zeroed::<RECT>(), MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..std::mem::zeroed() });
+        let whole = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut screen) != 0 && GetWindowRect(window, &mut at) != 0;
+        let all = screen.rcMonitor;
+        whole && at.left <= all.left && at.top <= all.top && at.right >= all.right && at.bottom >= all.bottom
+    }
 }
 
 fn running(app: App) -> Option<Running> { process_of(window(app)?) }
@@ -409,6 +474,10 @@ impl Machine for Real {
 
     fn can_get(&self) -> bool { true }
 
+    fn in_use(&self, app: App) -> bool { is_seen(app) || is_not_free(app) }
+
+    fn is_busy(&self) -> bool { is_busy() }
+
     fn newest(&self) -> Result<(HashMap<App, Newer>, Vec<App>), String> {
         let all: Vec<_> = std::thread::scope(|scope| {
             let asked: Vec<_> = App::ALL.into_iter().map(|app| (app, scope.spawn(move || renew::look(&about(app, PathBuf::new()))))).collect();
@@ -437,7 +506,7 @@ impl Machine for Real {
         progress.part.store(0, Relaxed);
         let ran = running(app).is_some();
         let start = if new || ran { renew::Start::Quietly } else { renew::Start::Not };
-        let aside = || renew::close(&what, Duration::from_millis(PATIENCE.into())).map(|_| ());
+        let aside = || if progress.unasked && self.in_use(app) { Err(USED.into()) } else { renew::close(&what, Duration::from_millis(PATIENCE.into())).map(|_| ()) };
         let back = || if ran && running(app).is_none() { let _ = what.start_quietly(); };
         // Up to here it can stop at any time, but not while two programs change places.
         let _under_way = popup::ending::under_way().ok_or("Kit is closing")?;
@@ -543,6 +612,43 @@ mod tests {
         assert!(Real.unlock_with(b"", b"word").is_none());
         // Clips locks with a word of its own.
         assert!(Real.unlock_with(b"another", &locked).is_none());
+    }
+
+    #[test]
+    fn only_what_fills_the_screen_is_a_game() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let class: Vec<u16> = "Static\0".encode_utf16().collect();
+        let (wide, high) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+        for (style, wide, high, is) in [(WS_POPUP, wide, high, true), (WS_POPUP, wide, high - 48, false), (WS_OVERLAPPEDWINDOW, wide + 16, high + 16, false)] {
+            let window = unsafe { CreateWindowExW(WS_EX_NOACTIVATE, class.as_ptr(), class.as_ptr(), style | WS_VISIBLE, 0, 0, wide, high, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
+            assert!(!window.is_null());
+            let (fills, out) = (fills(window), is_out(window));
+            unsafe { ShowWindow(window, SW_HIDE) };
+            let hidden = is_out(window) || super::fills(window);
+            unsafe { SetWindowPos(window, std::ptr::null_mut(), -10_000, -10_000, 0, 0, SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE) };
+            let away = is_out(window);
+            unsafe { DestroyWindow(window) };
+            assert_eq!((fills, out, hidden, away), (is, true, false, false), "{style:x}");
+        }
+    }
+
+    #[test]
+    fn swap_is_left_alone_until_it_says_that_its_free() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        // Not beside the real one.
+        if window(App::Swap).is_some() { return }
+        assert!(!Real.in_use(App::Swap), "one that isn't running has nothing to lose");
+        let class = wide("SwapTray");
+        let about = WNDCLASSW { lpfnWndProc: Some(DefWindowProcW), lpszClassName: class.as_ptr(), ..unsafe { std::mem::zeroed() } };
+        unsafe { RegisterClassW(&about) };
+        let tray = unsafe { CreateWindowExW(0, class.as_ptr(), std::ptr::null(), WS_OVERLAPPED, 0, 0, 0, 0, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
+        assert!(!tray.is_null() && Real.in_use(App::Swap));
+        unsafe { SetPropW(tray, wide("Free").as_ptr(), std::ptr::without_provenance_mut(1)) };
+        let free = Real.in_use(App::Swap);
+        unsafe { RemovePropW(tray, wide("Free").as_ptr()) };
+        let without = Real.in_use(App::Swap);
+        unsafe { DestroyWindow(tray) };
+        assert_eq!((!free, without), (true, true));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use kit::{
     apps::{App as Tool, Lock},
     backup::{self, Back, Copy, Done, Trouble},
     icons::Icon,
-    machine::{self, ELSEWHERE, Found, Machine, Newer, Offer, Progress, home_of, is_newer, wall},
+    machine::{self, ELSEWHERE, Found, Machine, Newer, Offer, Progress, USED, home_of, is_newer, wall},
     moving::{self, Old},
     prefs::{First, Kind as Spot, Often, Place, Prefs},
     smooth,
@@ -60,6 +60,8 @@ enum News {
     GotSmooth(Result<(), String>),
     /// Whether it went. If not, someone said no.
     SmoothGone(Result<bool, String>),
+    /// What's here, just before new versions come by themselves.
+    Renew(HashMap<Tool, Found>),
     Offers(Vec<Offer>),
     /// Whether someone asked for it, and what's newest.
     Newest(bool, Result<(HashMap<Tool, Newer>, Vec<Tool>), String>),
@@ -120,6 +122,8 @@ pub struct App {
     prefs: Prefs,
     /// They're there, but something else had them open. Until they've been read nothing's saved, or that would take their place.
     unread: bool,
+    /// Whether the icon was pressed somewhere else than what's written down.
+    elsewhere: bool,
 
     /// The apps that are on this PC. None until it's been looked.
     found: Option<HashMap<Tool, Found>>,
@@ -128,6 +132,9 @@ pub struct App {
     /// What's being got right now, and how far that is.
     getting: HashMap<Tool, Arc<Progress>>,
     removing: HashSet<Tool>,
+    /// What's being got without anyone asking for it, and which versions were tried like that. Each is only tried once.
+    unasked: HashSet<Tool>,
+    tried: HashMap<Tool, String>,
     smooth: smooth_page::Smooth,
     keeping: keeping::Keeping,
     first: first_page::Picking,
@@ -244,6 +251,7 @@ impl App {
             ctx,
             window,
             unread: prefs.is_err(),
+            elsewhere: false,
             prefs: prefs.unwrap_or_default(),
             updates: notice::asleep(NAME, VERSION, &folder),
             folder,
@@ -256,6 +264,8 @@ impl App {
             checking: false,
             getting: HashMap::new(),
             removing: HashSet::new(),
+            unasked: HashSet::new(),
+            tried: HashMap::new(),
             smooth: smooth_page::Smooth { takes, ..Default::default() },
             keeping: Default::default(),
             first: Default::default(),
@@ -343,7 +353,7 @@ impl App {
         }
         if self.is_changing(tool) { return }
         self.toast = None;
-        let progress = Arc::new(Progress::default());
+        let progress = Arc::new(Progress { unasked: self.unasked.contains(&tool), ..Default::default() });
         self.getting.insert(tool, progress.clone());
         let (there, folder) = (self.get(tool).map(|found| found.exe.clone()), self.prefs.install.clone().unwrap_or_else(|| self.machine.usual()));
         self.aside(move |machine| {
@@ -356,6 +366,46 @@ impl App {
     }
 
     fn fetch_all(&mut self) { self.updates().into_iter().for_each(|tool| self.fetch(tool, None)) }
+
+    /// Whether new versions may be put in place by themselves just now. Not while Kit is open: then it's up to whoever is looking at it.
+    fn may_renew(&self) -> bool {
+        self.prefs.renew && self.machine.can_get() && !self.machine.is_busy() && !self.open && self.panel.is_none()
+            && self.keeping.copying.is_none() && self.keeping.going_back.is_none() && self.moving.trip.is_none()
+    }
+
+    /// Looks at what's here first, since apps also get newer without Kit. What can't be done now is looked at again within the hour.
+    fn renew(&mut self) {
+        if !self.may_renew() { return }
+        let seen = self.prefs.seen.clone();
+        self.aside(move |machine| News::Renew(machine.look(&seen)));
+    }
+
+    /// Whether new versions come by themselves. Kit asks about itself for as long then, if it doesn't already.
+    fn set_renew(&mut self, on: bool) {
+        self.prefs.renew = on;
+        if on && !self.updates.on() {
+            self.prefs.own = true;
+            self.updates.turn(true);
+        } else if !on && std::mem::take(&mut self.prefs.own) {
+            self.updates.turn(false);
+        }
+        if on { self.check(false) }
+    }
+
+    /// Only those that nobody's using.
+    fn renew_these(&mut self, found: HashMap<Tool, Found>) {
+        self.looked(found);
+        if !self.may_renew() { return }
+        for tool in self.updates() {
+            let Some(version) = self.newer(tool).map(|newer| newer.version.clone()) else { continue };
+            if self.is_changing(tool) || self.tried.get(&tool) == Some(&version) || self.machine.in_use(tool) { continue }
+            self.tried.insert(tool, version);
+            self.unasked.insert(tool);
+            self.fetch(tool, None);
+        }
+        // Kit itself comes last, as it starts anew.
+        if self.getting.is_empty() && self.updates.stage() == renew::Stage::Found { self.updates.get() }
+    }
 
     fn check(&mut self, sure: bool) {
         if self.checking || !self.machine.can_get() { return }
@@ -409,6 +459,7 @@ impl App {
                     self.smooth.here = smooth;
                     self.games = games;
                 }
+                News::Renew(found) => self.renew_these(found),
                 News::Offers(offers) => self.offered(offers),
                 News::Newest(sure, end) => {
                     self.checking = false;
@@ -429,12 +480,24 @@ impl App {
                         Err(why) if sure => self.say_bad(why),
                         Err(_) => {}
                     }
+                    if !sure { self.renew() }
                 }
                 News::Got(tool, end) => {
                     self.getting.remove(&tool);
+                    let unasked = self.unasked.remove(&tool);
+                    let used = unasked && end.as_ref().is_err_and(|why| why == USED);
+                    if used { self.tried.remove(&tool); }
+                    if unasked && !used { self.renew() }
                     // What's there now is the newest, also if an even newer one was taken back.
                     if end.is_ok() && self.prefs.newest.remove(&tool).is_some() { self.keep_prefs() }
                     match end {
+                        // The list shows which ones are new. If it didn't work it's still there to be pressed, and then it says why.
+                        Ok(_) if unasked => {
+                            self.prefs.fresh.retain(|other| *other != tool);
+                            self.prefs.fresh.push(tool);
+                            self.keep_prefs();
+                        }
+                        Err(_) if unasked => {}
                         Ok(_) if self.getting.is_empty() => {
                             self.say(format!("{} is ready", tool.name()));
                             self.sound(Sound::Done);
@@ -479,7 +542,7 @@ impl App {
                     place.path = to;
                     self.keep_prefs();
                 },
-                News::Copying(tool) => self.keeping.copying = Some(tool),
+                News::Copying(tool) => (self.keeping.copying, self.keeping.looks) = (Some(tool), 0),
                 News::Copied(tool, to, end) => {
                     // What went to a place that isn't the one any more says nothing about this one.
                     if self.prefs.place.as_ref().is_some_and(|place| place.path == to) { self.copied(tool, end) }
@@ -506,6 +569,11 @@ impl App {
             if matches!(event, Event::Opened { .. } | Event::Keys | Event::Due) { self.read_again() }
             match event {
                 Event::Opened { .. } | Event::Keys => {
+                    // The menu was asked for while the window was open.
+                    if self.panel.is_some() {
+                        self.put_away();
+                        self.panel = None;
+                    }
                     motion::settle(self.prefs.still);
                     self.page = if event == (Event::Opened { menu: true }) { Page::Menu } else { Page::Main };
                     // If it closed with a button held down, nobody heard it being let go.
@@ -515,11 +583,10 @@ impl App {
                     (self.opened, self.had_focus) = (Instant::now(), false);
                     if !self.machine.pretends() { self.along = platform::starts_with_windows() }
                     self.refresh();
+                    // Written down once it closes: saving takes a moment, and the popup would come that much later.
                     let here = platform::anchor();
-                    if self.prefs.anchor != here {
-                        self.prefs.anchor = here;
-                        self.keep_prefs();
-                    }
+                    self.elsewhere |= self.prefs.anchor != here;
+                    self.prefs.anchor = here;
                 }
                 Event::Shown => {
                     self.unseen = false;
@@ -529,12 +596,16 @@ impl App {
                 }
                 Event::Beside if self.panel.is_some() => {}
                 Event::Beside => self.close(),
-                Event::Closed => self.put_away(),
+                Event::Closed => {
+                    self.put_away();
+                    self.keep_place();
+                }
                 Event::Due => {
                     // It's awake now anyway, so a lost icon never stays away for long.
                     platform::check_icon();
+                    self.looked_after();
                     self.copy_if_due();
-                    if self.prefs.check && self.now().saturating_sub(self.past(self.prefs.checked)) >= DAY { self.check(false) }
+                    if self.prefs.looks() && self.now().saturating_sub(self.past(self.prefs.checked)) >= DAY { self.check(false) } else { self.renew() }
                     self.watch();
                 }
                 Event::Middle | Event::Locked => {}
@@ -543,7 +614,7 @@ impl App {
         self.take_news();
     }
 
-    fn is_watching(&self) -> bool { self.unread || self.copies_by_itself() || self.prefs.check && self.machine.can_get() }
+    fn is_watching(&self) -> bool { self.unread || self.copies_by_itself() || self.prefs.looks() && self.machine.can_get() }
 
     /// Wakes up when something's due, and once an hour at least, but only if there's something to do then.
     fn watch(&self) { if self.is_watching() { platform::wake_in(self.next_look()) } }
@@ -551,7 +622,7 @@ impl App {
     /// In how many milliseconds to look again whether something's due. Asking twice puts nothing off.
     fn next_look(&self) -> u32 {
         if self.unread || self.found.is_none() { return STARTED }
-        let check = (self.prefs.check && !self.checking && self.machine.can_get()).then(|| (self.past(self.prefs.checked) + DAY).saturating_sub(self.now()));
+        let check = (self.prefs.looks() && !self.checking && self.machine.can_get()).then(|| (self.past(self.prefs.checked) + DAY).saturating_sub(self.now()));
         let next = check.into_iter().chain(self.next_copy()).min();
         next.map_or(HOUR, |next| next.saturating_mul(1000).clamp(STARTED.into(), HOUR.into()) as u32)
     }
@@ -572,6 +643,7 @@ impl App {
             if self.unread { self.say_bad("Kit’s settings can’t be read just now") }
             return;
         }
+        self.elsewhere = false;
         if let Err(why) = self.prefs.save(&self.folder.join("settings.json")) { self.say_bad(format!("Not saved. {why}")) }
     }
 
@@ -743,9 +815,17 @@ impl App {
         } else {
             self.window.hide();
         }
+        self.keep_place();
+    }
+
+    /// Once nothing is seen any more, as a checked save takes its time.
+    fn keep_place(&mut self) {
+        if self.elsewhere { self.keep_prefs() }
     }
 
     fn put_away(&mut self) {
+        // They were on the list just now.
+        if self.panel.as_ref().is_some_and(|panel| panel.section == window::Section::Apps) && !std::mem::take(&mut self.prefs.fresh).is_empty() { self.keep_prefs() }
         (self.had_focus, self.open) = (false, false);
         (self.first.film, self.smooth.film) = (None, None);
         self.forget_typed();
