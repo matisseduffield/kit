@@ -1,2 +1,2 @@
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   76G   69G  53% /
+/dev/root       145G   78G   67G  54% /
