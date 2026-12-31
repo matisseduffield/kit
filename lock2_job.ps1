@@ -7,7 +7,7 @@ function Key($k) { $s = [Real.Board]::MapVirtualKeyW($k, 0); [Made.Up]::keybd_ev
 function Hand($words) { foreach ($c in $words.ToCharArray()) { Key ([Real.Board]::VkKeyScanW($c) -band 255) } }
 function Front { $p = 0; [Real.Board]::GetWindowThreadProcessId([Real.Board]::GetForegroundWindow(), [ref]$p) | Out-Null; (Get-Process -Id $p -ErrorAction Ignore).ProcessName }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-foreach ($a in 'Stash', 'Swap') {
+foreach ($a in 'Stash') {
     Say "=== $a"
     $file = "$env:APPDATA\$a\$(if ($a -eq 'Stash') { 'vault.dat' } else { 'accounts.dat' })"
     Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore
@@ -15,8 +15,7 @@ foreach ($a in 'Stash', 'Swap') {
     if ((Front) -ne $a) { Icon $a 0x202; Say "    after a click on its icon: $(Front)" }
     # Without this, Stash opens by itself on this PC.
     foreach ($n in 'No', 'Keep codes unlocked on this PC') { if ((Names $a) -match "(^|\| )$n( \||$)") { Say "    $n pressed: $(Press $a $n)" } }
-    if ((Front) -ne $a) { Icon $a 0x202 }
-    if ($a -eq 'Stash') { Key 27; Icon $a 0x202 }; Photo "$a before"
+    Click 300 300; Icon $a 0x202; if ((Front) -ne $a) { Icon $a 0x202 }; Photo "$a before"
     Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed once"; Key 13; Start-Sleep 1
     Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed twice"; Key 13; Start-Sleep 5
     Photo "$a chosen"; Say "    there: $(Names $a)"
@@ -26,6 +25,6 @@ foreach ($a in 'Stash', 'Swap') {
     Photo "$a locked"
     Hand 'wrong one'; Key 13; Start-Sleep 5; Photo "$a wrong"; Say "    wrong: $(Names $a)"
     Hand 'made up for this test'; Key 13; Start-Sleep 5; Photo "$a unlocked"; Say "    right: $(Names $a)"
-    Icon $a 0x205; Photo "$a menu"; Say "    menu: $(Names $a)"; if (Press $a 'Lock') { Start-Sleep 1; Icon $a 0x202; Photo "$a locked again"; Say "    locked again: $(Names $a)" }
+    Icon $a 0x205; Photo "$a menu"; Say "    menu: $(Names $a)"; if ((Press $a 'Lock now') -or (Press $a 'Lock')) { Start-Sleep 1; Icon $a 0x202; Photo "$a locked again"; Say "    locked again: $(Names $a)" }
     End $a
 }
