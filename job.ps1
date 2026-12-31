@@ -1,89 +1,35 @@
 . "$PSScriptRoot\lib.ps1"
-$pages = @(
-  "Display|ms-settings:display"
-  "Night light|ms-settings:nightlight"
-  "HDR|ms-settings:display-hdr"
-  "Graphics|ms-settings:display-advancedgraphics"
-  "Advanced display|ms-settings:display-advanced"
-  "Sound|ms-settings:sound"
-  "Volume mixer|ms-settings:apps-volume"
-  "Notifications|ms-settings:notifications"
-  "Focus|ms-settings:quiethours"
-  "Power|ms-settings:powersleep"
-  "Storage|ms-settings:storagesense"
-  "Multitasking|ms-settings:multitasking"
-  "Activation|ms-settings:activation"
-  "Troubleshoot|ms-settings:troubleshoot"
-  "Recovery|ms-settings:recovery"
-  "Remote Desktop|ms-settings:remotedesktop"
-  "Clipboard|ms-settings:clipboard"
-  "About this PC|ms-settings:about"
-  "Bluetooth and devices|ms-settings:bluetooth"
-  "Printers and scanners|ms-settings:printers"
-  "Mouse|ms-settings:mousetouchpad"
-  "Mouse pointer|ms-settings:easeofaccess-mousepointer"
-  "Typing|ms-settings:typing"
-  "AutoPlay|ms-settings:autoplay"
-  "USB|ms-settings:usb"
-  "Cameras|ms-settings:camera"
-  "Network and internet|ms-settings:network-status"
-  "Wi-Fi|ms-settings:network-wifi"
-  "Ethernet|ms-settings:network-ethernet"
-  "VPN|ms-settings:network-vpn"
-  "Mobile hotspot|ms-settings:network-mobilehotspot"
-  "Aeroplane mode|ms-settings:network-airplanemode"
-  "Proxy|ms-settings:network-proxy"
-  "Data usage|ms-settings:datausage"
-  "Personalisation|ms-settings:personalization"
-  "Background|ms-settings:personalization-background"
-  "Colours|ms-settings:personalization-colors"
-  "Themes|ms-settings:themes"
-  "Lock screen|ms-settings:lockscreen"
-  "Start menu|ms-settings:personalization-start"
-  "Taskbar|ms-settings:taskbar"
-  "Fonts|ms-settings:fonts"
-  "Installed apps|ms-settings:appsfeatures"
-  "Default apps|ms-settings:defaultapps"
-  "Startup apps|ms-settings:startupapps"
-  "Optional features|ms-settings:optionalfeatures"
-  "Video playback|ms-settings:videoplayback"
-  "Your account|ms-settings:yourinfo"
-  "Email and accounts|ms-settings:emailandaccounts"
-  "Sign-in options|ms-settings:signinoptions"
-  "Other users|ms-settings:otherusers"
-  "Windows Backup|ms-settings:backup"
-  "Date and time|ms-settings:dateandtime"
-  "Language and region|ms-settings:regionlanguage"
-  "Speech|ms-settings:speech"
-  "Game Bar|ms-settings:gaming-gamebar"
-  "Game captures|ms-settings:gaming-gamedvr"
-  "Game Mode|ms-settings:gaming-gamemode"
-  "Text size|ms-settings:easeofaccess-display"
-  "Visual effects|ms-settings:easeofaccess-visualeffects"
-  "Colour filters|ms-settings:easeofaccess-colorfilter"
-  "Magnifier|ms-settings:easeofaccess-magnifier"
-  "Narrator|ms-settings:easeofaccess-narrator"
-  "Keyboard|ms-settings:easeofaccess-keyboard"
-  "Privacy and security|ms-settings:privacy"
-  "Windows Security|windowsdefender:"
-  "Location|ms-settings:privacy-location"
-  "Microphone privacy|ms-settings:privacy-microphone"
-  "Camera privacy|ms-settings:privacy-webcam"
-  "For developers|ms-settings:developers"
-  "Windows Update|ms-settings:windowsupdate"
-  "Update history|ms-settings:windowsupdate-history"
-)
-foreach ($p in $pages) {
-    $name, $at = $p -split '\|'
-    Start-Process $at; Start-Sleep -Milliseconds 2300
-    $root = [Windows.Automation.AutomationElement]::RootElement
-    $w = $root.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -in 'Settings', 'Windows Security' } | Select-Object -First 1
-    $said = 'no window'
-    if ($w) {
-        $all = $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
-        $said = ($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' -and $_.Current.Name -notin 'Settings', 'Windows Security', '' } | Select-Object -First 14 | ForEach-Object { $_.Current.Name }) -join ' / '
-    }
-    Say "$name [$at] -> $($said.Substring(0, [math]::Min(230, $said.Length)))"
-    if ($name -in 'HDR', 'Visual effects', 'Cameras', 'Volume mixer') { Photo "page $name" }
+. "$PSScriptRoot\probe.ps1"
+$apps = "$PSScriptRoot\exes"; $at = 'C:\new'
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+function Shade { [Tray]::Win('Shade') }
+function Drag($x, $y, $a, $b) {
+    [Made.Up]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300
+    [Made.Up]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 120
+    1..10 | ForEach-Object { [Made.Up]::SetCursorPos($x + ($a - $x) * $_ / 10, $y + ($b - $y) * $_ / 10) | Out-Null; Start-Sleep -Milliseconds 40 }
+    [Made.Up]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
 }
-Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force
+foreach ($a in (Get-ChildItem $apps\*.exe).BaseName) {
+    Say "=== $a"
+    Get-Process $a -ErrorAction Ignore | Stop-Process -Force
+    if ($a -in 'Stash', 'Swap') { Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore }
+    Begin $a 5; Letters '{ESC}'; Click 300 300
+    Icon $a 0x202; Photo "$a 1 popup"; Say "    popup: $(Shade)"
+    if ($a -in 'Stash', 'Swap') { Letters 'made up for this test{ENTER}'; Letters 'made up for this test{ENTER}'; Start-Sleep 4; Photo "$a 2 open" }
+    Letters '{ESC}'; Click 300 300; Say "    closed: $(Shade)"
+    Icon $a 0x205; Photo "$a 3 menu"
+    if (-not (Press $a 'Settings')) { Say "    $none"; if ($a -eq 'Tidy') { Press $a 'Open Tidy' } }
+    Start-Sleep 1; Photo "$a 4 settings"; Say "    settings: $(Shade)"
+    $w = Get-Process $a | Select-Object -First 1; $w.Refresh(); $r = New-Object Tray+R; [Tray]::GetWindowRect($w.MainWindowHandle, [ref]$r) | Out-Null; Say "    window $r"
+    Drag ($r.l + 500) ($r.t + 14) ($r.l + 320) ($r.t - 60); Photo "$a 5 dragged"; Say "    dragged: $(Shade)"
+    # Another desktop, and back.
+    Keys @(0x5B, 0x11, 0x44); Start-Sleep 1; Say "    other desktop: $(Shade)"; Photo "$a 6 other desktop"
+    Keys @(0x5B, 0x11, 0x73); Start-Sleep 1; Say "    back: $(Shade)"
+    $c = $w.CPU; Start-Sleep 5; $w.Refresh(); Say "    own memory $([math]::Round($w.PrivateMemorySize64 / 1MB, 1)) MB, busy $([math]::Round($w.CPU - $c, 2)) s of 5"
+    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x112, [IntPtr]0xF020, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    minimised: $(Shade)"
+    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x112, [IntPtr]0xF120, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    restored: $(Shade)"; Photo "$a 7 restored"
+    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    closed: $(Shade)"
+    Check 'still runs' ($null -ne (Get-Process $a -ErrorAction Ignore))
+    Icon $a 0x202; Photo "$a 8 popup again"; Click 300 300
+    End $a
+}

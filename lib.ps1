@@ -1,7 +1,8 @@
 $ErrorActionPreference = 'Continue'
 $here = Split-Path $MyInvocation.MyCommand.Path
 $seen = "$here\out"
-$apps = '\\host.lan\Data\apps'
+$apps = "\\host.lan\Data\apps"
+$at = "C:\apps"
 function Say($w) { Write-Output $w }
 function Check($what, $good) { Write-Output "$(if ($good) { 'ok   ' } else { 'WRONG' }) $what" }
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
@@ -54,6 +55,6 @@ function Click($x, $y, $right) {
 }
 function Keys($codes) { foreach ($k in $codes) { [Made.Up]::keybd_event($k, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($codes); foreach ($k in $codes) { [Made.Up]::keybd_event($k, 0, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; Start-Sleep 1 }
 function Letters($words) { [Windows.Forms.SendKeys]::SendWait($words); Start-Sleep 1 }
-function Begin($a, $wait = 6) { New-Item C:\apps\$a -ItemType Directory -Force | Out-Null; if (-not (Test-Path C:\apps\$a\$a.exe)) { Copy-Item "$apps\$a.exe" "C:\apps\$a\$a.exe" }; Start-Process "C:\apps\$a\$a.exe"; Start-Sleep $wait }
+function Begin($a, $wait = 6) { New-Item $at\$a -ItemType Directory -Force | Out-Null; if (-not (Test-Path $at\$a\$a.exe)) { Copy-Item "$apps\$a.exe" "$at\$a\$a.exe" }; Start-Process "$at\$a\$a.exe"; Start-Sleep $wait }
 function End($a) { Get-Process $a -ErrorAction Ignore | Stop-Process -Force; Start-Sleep 1 }
 function Top($n = 14) { Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "    window: $($_.ProcessName) - $($_.MainWindowTitle)" } }
