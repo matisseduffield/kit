@@ -1,35 +1,89 @@
 . "$PSScriptRoot\lib.ps1"
-. "$PSScriptRoot\probe.ps1"
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-foreach ($a in 'Charge', 'Snap', 'Clips') { Begin $a 4; Letters '{ESC}' }
-foreach ($a in 'Charge', 'Snap', 'Clips') { Say "$a $([Tray]::Of($a))" }
-Say ([Tray]::Win('NotifyIconOverflowWindow')); Say ([Tray]::Win('Shell_TrayWnd'))
-$bar = [Windows.Automation.AutomationElement]::FromHandle([Tray]::FindWindowW('Shell_TrayWnd', $null))
-$all = $bar.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
-$all | ForEach-Object { Say "  bar: $($_.Current.ClassName) / $($_.Current.Name) / $($_.Current.BoundingRectangle)" }
-$chevron = $all | Where-Object { $_.Current.Name -like '*hidden icons*' -or $_.Current.Name -eq 'Notification Chevron' } | Select-Object -First 1
-if ($chevron) {
-    $r = $chevron.Current.BoundingRectangle
-    Click ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
-    Photo 'arrow open'
-    foreach ($a in 'Charge', 'Snap', 'Clips') { Say "arrow open: $a $([Tray]::Of($a))" }
-    Say ([Tray]::Win('NotifyIconOverflowWindow'))
-    $over = [Windows.Automation.AutomationElement]::FromHandle([Tray]::FindWindowW('NotifyIconOverflowWindow', $null))
-    $icons = $over.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
-    $icons | ForEach-Object { Say "  over: $($_.Current.ClassName) / $($_.Current.Name) / $($_.Current.BoundingRectangle)" }
-    foreach ($a in 'Charge', 'Snap', 'Clips') {
-        $i = $icons | Where-Object { $_.Current.Name -like "*$a*" } | Select-Object -First 1
-        if (-not $i) { Say "no icon called $a"; continue }
-        $q = $i.Current.BoundingRectangle
-        Click ($q.X + $q.Width / 2) ($q.Y + $q.Height / 2)
-        Start-Sleep 1; Photo "$a by a real click"
-        Click 500 300
-        Click ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
-        Click ($q.X + $q.Width / 2) ($q.Y + $q.Height / 2) $true
-        Start-Sleep 1; Photo "$a by a real right-click"
-        Click 500 300
-        Click ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
+$pages = @(
+  "Display|ms-settings:display"
+  "Night light|ms-settings:nightlight"
+  "HDR|ms-settings:display-hdr"
+  "Graphics|ms-settings:display-advancedgraphics"
+  "Advanced display|ms-settings:display-advanced"
+  "Sound|ms-settings:sound"
+  "Volume mixer|ms-settings:apps-volume"
+  "Notifications|ms-settings:notifications"
+  "Focus|ms-settings:quiethours"
+  "Power|ms-settings:powersleep"
+  "Storage|ms-settings:storagesense"
+  "Multitasking|ms-settings:multitasking"
+  "Activation|ms-settings:activation"
+  "Troubleshoot|ms-settings:troubleshoot"
+  "Recovery|ms-settings:recovery"
+  "Remote Desktop|ms-settings:remotedesktop"
+  "Clipboard|ms-settings:clipboard"
+  "About this PC|ms-settings:about"
+  "Bluetooth and devices|ms-settings:bluetooth"
+  "Printers and scanners|ms-settings:printers"
+  "Mouse|ms-settings:mousetouchpad"
+  "Mouse pointer|ms-settings:easeofaccess-mousepointer"
+  "Typing|ms-settings:typing"
+  "AutoPlay|ms-settings:autoplay"
+  "USB|ms-settings:usb"
+  "Cameras|ms-settings:camera"
+  "Network and internet|ms-settings:network-status"
+  "Wi-Fi|ms-settings:network-wifi"
+  "Ethernet|ms-settings:network-ethernet"
+  "VPN|ms-settings:network-vpn"
+  "Mobile hotspot|ms-settings:network-mobilehotspot"
+  "Aeroplane mode|ms-settings:network-airplanemode"
+  "Proxy|ms-settings:network-proxy"
+  "Data usage|ms-settings:datausage"
+  "Personalisation|ms-settings:personalization"
+  "Background|ms-settings:personalization-background"
+  "Colours|ms-settings:personalization-colors"
+  "Themes|ms-settings:themes"
+  "Lock screen|ms-settings:lockscreen"
+  "Start menu|ms-settings:personalization-start"
+  "Taskbar|ms-settings:taskbar"
+  "Fonts|ms-settings:fonts"
+  "Installed apps|ms-settings:appsfeatures"
+  "Default apps|ms-settings:defaultapps"
+  "Startup apps|ms-settings:startupapps"
+  "Optional features|ms-settings:optionalfeatures"
+  "Video playback|ms-settings:videoplayback"
+  "Your account|ms-settings:yourinfo"
+  "Email and accounts|ms-settings:emailandaccounts"
+  "Sign-in options|ms-settings:signinoptions"
+  "Other users|ms-settings:otherusers"
+  "Windows Backup|ms-settings:backup"
+  "Date and time|ms-settings:dateandtime"
+  "Language and region|ms-settings:regionlanguage"
+  "Speech|ms-settings:speech"
+  "Game Bar|ms-settings:gaming-gamebar"
+  "Game captures|ms-settings:gaming-gamedvr"
+  "Game Mode|ms-settings:gaming-gamemode"
+  "Text size|ms-settings:easeofaccess-display"
+  "Visual effects|ms-settings:easeofaccess-visualeffects"
+  "Colour filters|ms-settings:easeofaccess-colorfilter"
+  "Magnifier|ms-settings:easeofaccess-magnifier"
+  "Narrator|ms-settings:easeofaccess-narrator"
+  "Keyboard|ms-settings:easeofaccess-keyboard"
+  "Privacy and security|ms-settings:privacy"
+  "Windows Security|windowsdefender:"
+  "Location|ms-settings:privacy-location"
+  "Microphone privacy|ms-settings:privacy-microphone"
+  "Camera privacy|ms-settings:privacy-webcam"
+  "For developers|ms-settings:developers"
+  "Windows Update|ms-settings:windowsupdate"
+  "Update history|ms-settings:windowsupdate-history"
+)
+foreach ($p in $pages) {
+    $name, $at = $p -split '\|'
+    Start-Process $at; Start-Sleep -Milliseconds 2300
+    $root = [Windows.Automation.AutomationElement]::RootElement
+    $w = $root.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -in 'Settings', 'Windows Security' } | Select-Object -First 1
+    $said = 'no window'
+    if ($w) {
+        $all = $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
+        $said = ($all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Text' -and $_.Current.Name -notin 'Settings', 'Windows Security', '' } | Select-Object -First 14 | ForEach-Object { $_.Current.Name }) -join ' / '
     }
-    Click 500 300
+    Say "$name [$at] -> $($said.Substring(0, [math]::Min(230, $said.Length)))"
+    if ($name -in 'HDR', 'Visual effects', 'Cameras', 'Volume mixer') { Photo "page $name" }
 }
-foreach ($a in 'Charge', 'Snap', 'Clips') { End $a }
+Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force
