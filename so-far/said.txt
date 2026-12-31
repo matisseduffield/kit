@@ -64,3 +64,29 @@ outputs: Speakers (High Definition Audio Device), Speakers (Audio Device)
             muted: false,
         refused: false,
 === an output for one program
+    the rest plays on Some("Audio Device")
+    
+    ONE THAT FOLLOWS
+    at first: not there
+    given High Definition Audio Device: not there
+    given Audio Device: not there
+    given back: not there
+    
+    ONE THAT STAYS
+    at first: not there
+    a second later: not there
+    a while later: not there
+    started again: not there
+    
+    SWITCHED OFF WHILE IT DOESN'T RUN
+    undone []
+    started again: not there
+    undone []
+    switched on: not there
+    at the end: not there
+=== Mixer itself
+    there: Mixer | Output: Audio Device Speakers | Mute the sound | Input: None | Mute All sound | All sound
+    list: Mixer | Output: Audio Device Speakers | Mute the sound | Input: None | High Definition Audio Device Speakers | Audio Device Speakers | Mute All sound | All sound
+    choosing High Definition Audio Device Speakers
+True
+    before Speakers (Audio Device), now Speakers (High Definition Audio Device) 67% muted 0
