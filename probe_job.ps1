@@ -7,9 +7,9 @@ Say ([Tray]::Win('NotifyIconOverflowWindow')); Say ([Tray]::Win('Shell_TrayWnd')
 $bar = [Windows.Automation.AutomationElement]::FromHandle([Tray]::FindWindowW('Shell_TrayWnd', $null))
 $all = $bar.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
 $all | ForEach-Object { Say "  bar: $($_.Current.ClassName) / $($_.Current.Name) / $($_.Current.BoundingRectangle)" }
-$chevron = $all | Where-Object { $_.Current.Name -like '*hidden icons*' -or $_.Current.Name -eq 'Notification Chevron' } | Select-Object -First 1
-if ($chevron) {
-    $r = $chevron.Current.BoundingRectangle
+$r0 = New-Object Tray+R; $id = New-Object Tray+Id; $id.cb = [Runtime.InteropServices.Marshal]::SizeOf($id); $id.hWnd = [Tray]::FindWindowW('ChargeTray', $null); $id.uID = 1; [Tray]::Shell_NotifyIconGetRect([ref]$id, [ref]$r0) | Out-Null
+$r = New-Object Drawing.Rectangle($r0.l, $r0.t, ($r0.r - $r0.l), ($r0.b - $r0.t))
+if ($true) {
     Click ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
     Photo 'arrow open'
     foreach ($a in 'Charge', 'Snap', 'Clips') { Say "arrow open: $a $([Tray]::Of($a))" }
