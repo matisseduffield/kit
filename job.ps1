@@ -1,26 +1,25 @@
 . "$PSScriptRoot\lib.ps1"
-. "$PSScriptRoot\sound.ps1"
-$d = "$PSScriptRoot\tools"
+. "$PSScriptRoot\probe.ps1"
+Add-Type -Namespace Real -Name Board -MemberDefinition '[DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint a, uint b); [DllImport("user32.dll")] public static extern short VkKeyScanW(char c); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint p);'
+# As a keyboard sends it: every key with its own place on the board, down and up.
+function Key($k) { $s = [Real.Board]::MapVirtualKeyW($k, 0); [Made.Up]::keybd_event($k, $s, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 30; [Made.Up]::keybd_event($k, $s, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+function Hand($words) { foreach ($c in $words.ToCharArray()) { Key ([Real.Board]::VkKeyScanW($c) -band 255) } }
+function Front { $p = 0; [Real.Board]::GetWindowThreadProcessId([Real.Board]::GetForegroundWindow(), [ref]$p) | Out-Null; (Get-Process -Id $p -ErrorAction Ignore).ProcessName }
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-Say "outputs: $(([Sound]::Outputs() | ForEach-Object { NameOf $_ }) -join ', ')"
-Say '=== switching the output, and one program''s volume, as Mixer does it'
-$p = Start-Process "$d\player.exe" -ArgumentList '60', 'High' -PassThru -WindowStyle Hidden; Start-Sleep 2
-Start-Process "$d\real.exe" -ArgumentList 'switch' -Wait -NoNewWindow -RedirectStandardOutput "$seen\real.txt" -RedirectStandardError "$seen\real-wrong.txt"
-$p.Kill()
-Get-Content "$seen\real.txt" | Where-Object { $_ -match '^(at|while|put|to|back)|current|refused|volume|muted' } | ForEach-Object { Say "    $_" }
-Say '=== an output for one program'
-Start-Process "$d\own.exe" -ArgumentList "`"$d\player.exe`"", '40', '--', '40', 'USB' -Wait -NoNewWindow -RedirectStandardOutput "$seen\own.txt" -RedirectStandardError "$seen\own-wrong.txt"
-Get-Content "$seen\own.txt", "$seen\own-wrong.txt" | ForEach-Object { Say "    $_" }
-Say '=== Mixer itself'
-$first = [Sound]::Chosen()
-$p = Start-Process "$d\player.exe" -ArgumentList '90' -PassThru -WindowStyle Hidden
-Begin 'Mixer' 5; Letters '{ESC}'; Click 1000 100; Icon 'Mixer' 0x202; Photo 'popup'; Say "    there: $(Names 'Mixer')"
-$o = (PartsOf 'Mixer' | Where-Object { $_.Current.Name -like 'Output:*' } | Select-Object -First 1).Current.Name
-if (Press 'Mixer' $o) { Photo 'list'; Say "    list: $(Names 'Mixer')" }
-$other = (PartsOf 'Mixer' | Where-Object { $_.Current.Name -like '*High Definition*' -or $_.Current.Name -like '*USB*' } | Where-Object { $_.Current.Name -notlike 'Output:*' } | Select-Object -Last 1).Current.Name
-Say "    choosing $other"; Press 'Mixer' $other; Start-Sleep 1; Photo 'chosen'
-Say "    before $(NameOf $first), now $(NameOf ([Sound]::Chosen())) $([Sound]::Level())"
-Icon 'Mixer' 0x202; if (-not (Names 'Mixer')) { Icon 'Mixer' 0x202 }
-Check 'mutes everything' (Press 'Mixer' 'Mute the sound'); Say "    $([Sound]::Level())"; Photo 'muted'
-Press 'Mixer' 'Mute the sound' | Out-Null; Press 'Mixer' 'Turn the sound on' | Out-Null; Say "    $([Sound]::Level())"
-End 'Mixer'; if (-not $p.HasExited) { $p.Kill() }
+foreach ($a in 'Stash', 'Swap') {
+    Say "=== $a"
+    $file = "$env:APPDATA\$a\$(if ($a -eq 'Stash') { 'vault.dat' } else { 'accounts.dat' })"
+    Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore
+    Begin $a 5; Say "    in front: $(Front)"
+    if ((Front) -ne $a) { Icon $a 0x202; Say "    after a click on its icon: $(Front)" }
+    Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed once"; Key 13; Start-Sleep 1
+    Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed twice"; Key 13; Start-Sleep 5
+    Photo "$a chosen"; Say "    there: $(Names $a)"
+    Get-ChildItem "$env:APPDATA\$a" -Recurse -ErrorAction Ignore | ForEach-Object { Say "    file $($_.Name) $($_.Length)" }
+    End $a; Begin $a 5; Say "    in front: $(Front)"
+    if ((Front) -ne $a) { Icon $a 0x202; Say "    after a click on its icon: $(Front)" }
+    Photo "$a locked"
+    Hand 'wrong one'; Key 13; Start-Sleep 5; Photo "$a wrong"; Say "    wrong: $(Names $a)"
+    Hand 'made up for this test'; Key 13; Start-Sleep 5; Photo "$a unlocked"; Say "    right: $(Names $a)"
+    End $a
+}
