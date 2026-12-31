@@ -1,0 +1,15 @@
+    outputs: {0.0.0.00000000}.{9d5c1cfc-b895-4d63-9e9c-1648ae1cc767} {0.0.0.00000000}.{ed37b128-8313-4d50-9f1b-62702e6fefbb}
+    box: Output / SystemSettings_Audio_OutputList_ComboBox
+    box: Input / SystemSettings_Audio_InputList_ComboBox
+    box: Output / SystemSettings_Audio_Mixer_App0_ComboBox
+    box: Input / SystemSettings_Audio_Mixer_App0_ComboBox
+    box: Output / SystemSettings_Audio_Mixer_App6656_ComboBox
+    box: Input / SystemSettings_Audio_Mixer_App6656_ComboBox
+    before the restart, 6656:
+    on Speakers (High Definition Audio Device): program 0 state 0
+    on Speakers (High Definition Audio Device): program 6656 state 1
+    on Speakers (Audio Device): program 0 state 0
+    the program is 4992, playing:
+    on Speakers (High Definition Audio Device): program 4992 state 1
+    on Speakers (High Definition Audio Device): program 0 state 0
+    on Speakers (Audio Device): program 0 state 0
