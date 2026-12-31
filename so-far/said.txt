@@ -25,3 +25,30 @@ ok    No can be pressed
     after No: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Codes | Passwords | Settings | Add a password | Import | Add a code
     clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
 ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 2556658 visible True rect 177,57,1103,703
+    about: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Passwords | Codes | Groups | General | Popup | Security | Backup | Phone | About | Close settings | Tell me about new versions | Update automatically | Keys in the popup | Files | Stash never sends what you keep here. The logos come from Dashboard Icons, SVG Logos and Simple Icons, and belong to their companies.
+    window 210,90,1070,670
+    dragged: Shade 2556658 visible True rect -3,-17,923,629
+    other desktop: Shade 2556658 visible False rect -3,-17,923,629
+    back: Shade 2556658 visible True rect -3,-17,923,629
+    own memory 14.3 MB, busy 0 s of 5
+    minimised: Shade 2556658 visible False rect -3,-17,923,629
+    restored: Shade 2556658 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
+=== Swap
+    asks: Swap | Automatically | Just tell me | No | Add account
+    shade: Shade 0 visible False rect 0,0,0,0
+ok    Automatically can be pressed
+    after Automatically: Swap | Add account
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 2753266 visible True rect 177,57,1103,703
+    about: Swap | Accounts | Confirmations | Switching | General | Security | About | Close | Tell me about new versions | Update automatically | Files
+    window 210,90,1070,670
+    dragged: Shade 2753266 visible True rect -3,-17,923,629
+    other desktop: Shade 2753266 visible False rect -3,-17,923,629
+    back: Shade 2753266 visible True rect -3,-17,923,629
