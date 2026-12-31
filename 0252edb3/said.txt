@@ -1,0 +1,29 @@
+outputs: Speakers (Audio Device), Speakers (High Definition Audio Device)
+chosen: Speakers (Audio Device) 71% muted 0
+=== Mixer
+    there: 
+    there: Mixer | Devices | Apps | Popup | General | About | Close | Favourite 1: Choose | Favourite 2: Audio Device | Swap now | Windows sound settings | Audio Device Speakers | High Definition Audio Device Speakers
+    Apps: Mixer | Devices | Apps | Popup | General | About | Close | Stay in the popup for 1 min | Stay in the popup for 5 min | Stay in the popup for 30 min | Stay in the popup for 2 hours | An output for each app | Windows volume mixer | Windows PowerShell
+    About: Mixer | Devices | Apps | Popup | General | About | Close | Files | Tell me about new versions
+=== Scenes
+    there: 
+    before: Speakers (Audio Device) 71% muted 0
+WRONG Work can be pressed
+    after: Speakers (Audio Device) 71% muted 0
+    window: powershell - Administrator: 
+    {
+=== Charge
+    there: 
+=== Tidy
+    there: 
+    menu: Tidy | Look again | Open Tidy | Settings | Start with Windows | Quit Tidy
+    there: Tidy | Drives | Clean up | Apps | Startup | Backup | Settings | About | Close | Start with Windows | Open on Drives | Open on Clean up | Open on Apps | Open on Startup | Open on Backup | Sounds Off | Sounds Soft | Sounds Normal | Animations | Show as Map | Show as Folders | Show as Kinds | Rings show Free | Rings show Used | USB drives | Always ready | Map them Gently | Map them Normal | Map them Fast | Off | Alt + Space | Ctrl + Space | Win + Alt + Space | Apps | Files | Settings | Look in My folders | Look in All drives | Before you type Apps and files | Before you type Only apps | Forget | Bin | Temporary | Reports | Keep deleted things for Not at all | Keep deleted things for 1 week | Keep deleted things for 1 month | Keep deleted things for 3 months | Leave temporary files for 2 days | Leave temporary files for 1 week | Leave temporary files for 1 month | Downloads are old after 1 month | Downloads are old after 3 months | Downloads are old after 6 months | Downloads are old after 1 year | Files are untouched after 6 months | Files are untouched after 1 year | Files are untouched after 2 years | Files are untouched after 5 years | Look for doubles from 1 MB | Look for doubles from 10 MB | Look for doubles from 100 MB | Check what grew When I look | Check what grew Every day | Check what grew Every week | Forget | Copy what's kept safe By hand | Copy what's kept safe Every hour | Copy what's kept safe Every day | Keep older versions for 1 month | Keep older versions for 3 months | Keep older versions for 1 year | Keep older versions for Always | Tell me when copying stops | Free space is under Off | Free space is under 5% | Free space is under 10% | Free space is under 20% | This much can go Off | This much can go 5 GB | This much can go 20 GB | This much can go 50 GB | An app starts with Windows | Sort startup by Weight | Sort startup by Name | Measure again | Show drivers and runtimes | Storage | Startup | Reset settings
+    Storage: Tidy | Drives | Clean up | Apps | Startup | Backup | Settings | About | Close | Start with Windows | Open on Drives | Open on Clean up | Open on Apps | Open on Startup | Open on Backup | Sounds Off | Sounds Soft | Sounds Normal | Animations | Show as Map | Show as Folders | Show as Kinds | Rings show Free | Rings show Used | USB drives | Always ready | Map them Gently | Map them Normal | Map them Fast | Off | Alt + Space | Ctrl + Space | Win + Alt + Space | Apps | Files | Settings | Look in My folders | Look in All drives | Before you type Apps and files | Before you type Only apps | Forget | Bin | Temporary | Reports | Keep deleted things for Not at all | Keep deleted things for 1 week | Keep deleted things for 1 month | Keep deleted things for 3 months | Leave temporary files for 2 days | Leave temporary files for 1 week | Leave temporary files for 1 month | Downloads are old after 1 month | Downloads are old after 3 months | Downloads are old after 6 months | Downloads are old after 1 year | Files are untouched after 6 months | Files are untouched after 1 year | Files are untouched after 2 years | Files are untouched after 5 years | Look for doubles from 1 MB | Look for doubles from 10 MB | Look for doubles from 100 MB | Check what grew When I look | Check what grew Every day | Check what grew Every week | Forget | Copy what's kept safe By hand | Copy what's kept safe Every hour | Copy what's kept safe Every day | Keep older versions for 1 month | Keep older versions for 3 months | Keep older versions for 1 year | Keep older versions for Always | Tell me when copying stops | Free space is under Off | Free space is under 5% | Free space is under 10% | Free space is under 20% | This much can go Off | This much can go 5 GB | This much can go 20 GB | This much can go 50 GB | An app starts with Windows | Sort startup by Weight | Sort startup by Name | Measure again | Show drivers and runtimes | Storage | Startup | Reset settings
+    Apps: Tidy | Drives | Clean up | Apps | Startup | Backup | Settings | About | Close | Store apps | All | Big | New | At startup | Sort by app | Sort by installed | Sort by maker | Sort by startup | Sort by size | Look in Windows
+    Clean up: Tidy | Drives | Clean up | Apps | Startup | Backup | Settings | About | Close | Look again | Recycle Bin | Temporary files | Crash reports | Game leftovers | Old downloads | Opened zips
+    Startup: Tidy | Drives | Clean up | Apps | Startup | Backup | Settings | About | Close | agent | Character Map | Windows Security
+ok    finds a program that starts with Windows
+ok    turns it off
+ok    where Windows sees it
+=== Kit
+    there: Kit | Close | Stash: Passwords | Swap: Steam accounts | Charge: Battery | Mixer: Sound | Clips: Copied things | Scenes: Play, Work, Night | Tidy: Drives, clean up | Snap: Screenshots | Start with Windows | Coming from another PC? | Get 8 apps
