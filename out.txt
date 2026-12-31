@@ -1,7 +1,7 @@
 2
                total        used        free      shared  buff/cache   available
-Mem:           15983        9601         213          44        6555        6381
+Mem:           15983        9558         248          44        6564        6424
 Swap:           3071           0        3071
 VM status: running
 Filesystem      Size  Used Avail Use% Mounted on
-/dev/root       145G   66G   80G  46% /
+/dev/root       145G   74G   71G  51% /
