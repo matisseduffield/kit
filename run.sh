@@ -20,15 +20,17 @@ while [ $SECONDS -lt $end ]; do
   if [ $now != none ] && [ $now != $last ]; then
     git checkout -q -f FETCH_HEAD; last=$now; s=${now:0:8}
     [ -f stop ] && break
+    if [ -f host.sh ]; then mkdir -p $W/seen/$s-host; cp -r . $W/host; (cd $W/host && W=$W timeout 120 bash host.sh > $W/seen/$s-host/said.txt 2>&1); rm -rf $W/host; pushed; cd $W/jobs; [ -f job.ps1 ] || continue; fi
     mkdir -p $W/shared/in/$s; cp -r * $W/shared/in/$s/; chmod -R 777 $W/shared/in; touch $W/shared/in/$s.go
   fi
   for d in $W/shared/out/*.done; do
     [ -e "$d" ] || continue; n=$(basename $d .done); [ -e $W/seen/$n ] && continue
     cp -r $W/shared/out/$n $W/seen/$n; pushed
   done
+  [ -d $W/shared/so-far ] && { rm -rf $W/seen/so-far; cp -r $W/shared/so-far $W/seen/; }
   if [ $SECONDS -gt $beat ]; then
     beat=$((SECONDS + 60)); timeout 20 vncdo -s 127.0.0.1::5900 capture $W/seen/now.png >/dev/null 2>&1
-    docker logs --tail 30 windows > $W/seen/container.txt 2>&1; ls $W/shared/out > $W/seen/out.txt; df -h $W >> $W/seen/out.txt; pushed
+    docker logs --tail 30 windows > $W/seen/container.txt 2>&1; ls $W/shared/out > $W/seen/out.txt; tail -3 $W/shared/alive.txt >> $W/seen/out.txt 2>/dev/null; docker top windows | grep -c qemu >> $W/seen/out.txt; free -m >> $W/seen/out.txt; df -h $W >> $W/seen/out.txt; pushed
   fi
   sleep 5
 done
