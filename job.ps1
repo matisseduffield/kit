@@ -1,35 +1,25 @@
 . "$PSScriptRoot\lib.ps1"
 . "$PSScriptRoot\probe.ps1"
-$apps = "$PSScriptRoot\exes"; $at = 'C:\new'
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-function Shade { [Tray]::Win('Shade') }
+function Shots($like) { @(Get-ChildItem $env:USERPROFILE\Pictures, $env:USERPROFILE\Videos -Recurse -File -Include $like -ErrorAction Ignore) }
 function Drag($x, $y, $a, $b) {
     [Made.Up]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300
     [Made.Up]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 120
     1..10 | ForEach-Object { [Made.Up]::SetCursorPos($x + ($a - $x) * $_ / 10, $y + ($b - $y) * $_ / 10) | Out-Null; Start-Sleep -Milliseconds 40 }
-    [Made.Up]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
+    [Made.Up]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 2
 }
-foreach ($a in (Get-ChildItem $apps\*.exe).BaseName) {
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+foreach ($a in 'Stash', 'Swap') {
     Say "=== $a"
-    Get-Process $a -ErrorAction Ignore | Stop-Process -Force
-    if ($a -in 'Stash', 'Swap') { Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore }
-    Begin $a 5; Letters '{ESC}'; Click 300 300
-    Icon $a 0x202; Photo "$a 1 popup"; Say "    popup: $(Shade)"
-    if ($a -in 'Stash', 'Swap') { Letters 'made up for this test{ENTER}'; Letters 'made up for this test{ENTER}'; Start-Sleep 4; Photo "$a 2 open" }
-    Letters '{ESC}'; Click 300 300; Say "    closed: $(Shade)"
-    Icon $a 0x205; Photo "$a 3 menu"
-    if (-not (Press $a 'Settings')) { Say "    $none"; if ($a -eq 'Tidy') { Press $a 'Open Tidy' } }
-    Start-Sleep 1; Photo "$a 4 settings"; Say "    settings: $(Shade)"
-    $w = Get-Process $a | Select-Object -First 1; $w.Refresh(); $r = New-Object Tray+R; [Tray]::GetWindowRect($w.MainWindowHandle, [ref]$r) | Out-Null; Say "    window $r"
-    Drag ($r.l + 500) ($r.t + 14) ($r.l + 320) ($r.t - 60); Photo "$a 5 dragged"; Say "    dragged: $(Shade)"
-    # Another desktop, and back.
-    Keys @(0x5B, 0x11, 0x44); Start-Sleep 1; Say "    other desktop: $(Shade)"; Photo "$a 6 other desktop"
-    Keys @(0x5B, 0x11, 0x73); Start-Sleep 1; Say "    back: $(Shade)"
-    $c = $w.CPU; Start-Sleep 5; $w.Refresh(); Say "    own memory $([math]::Round($w.PrivateMemorySize64 / 1MB, 1)) MB, busy $([math]::Round($w.CPU - $c, 2)) s of 5"
-    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x112, [IntPtr]0xF020, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    minimised: $(Shade)"
-    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x112, [IntPtr]0xF120, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    restored: $(Shade)"; Photo "$a 7 restored"
-    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    closed: $(Shade)"
-    Check 'still runs' ($null -ne (Get-Process $a -ErrorAction Ignore))
-    Icon $a 0x202; Photo "$a 8 popup again"; Click 300 300
+    $file = "$env:APPDATA\$a\$(if ($a -eq 'Stash') { 'vault.dat' } else { 'accounts.dat' })"
+    Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore
+    Begin $a 5
+    Say "    there: $(Names $a)"
+    Letters 'made up for this test{ENTER}'; Letters 'made up for this test{ENTER}'; Start-Sleep 4
+    Photo "$a after choosing"; Say "    there: $(Names $a)"
+    Check 'its file is there' (Test-Path $file)
+    End $a; Begin $a 5; Photo "$a locked"
+    Letters 'wrong one{ENTER}'; Start-Sleep 4; Photo "$a wrong password"; Say "    wrong: $(Names $a)"
+    Letters '^a'; Letters 'made up for this test{ENTER}'; Start-Sleep 4; Photo "$a unlocked"; Say "    right: $(Names $a)"
+    Icon $a 0x205; Photo "$a menu"; if (Press $a 'Settings') { Start-Sleep 1; Photo "$a settings"; Say "    there: $(Names $a)" } else { Say "    $none" }
     End $a
 }
