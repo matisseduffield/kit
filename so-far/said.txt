@@ -1,5 +1,1 @@
 === Stash, new
-    pressed: True
-    Window Class unseen True 17 style 96000000 ex 40010; Winit Thread Event Target unseen True 0 style 94000000 ex 80800A0
-    Window Class unseen True 17 style 96000000 ex 98; Winit Thread Event Target unseen True 0 style 94000000 ex 80800A0
-    Window Class unseen True 17 style 96000000 ex 98; Winit Thread Event Target unseen True 0 style 94000000 ex 80800A0
