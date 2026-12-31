@@ -1,30 +1,24 @@
 . "$PSScriptRoot\lib.ps1"
-. "$PSScriptRoot\probe.ps1"
-$apps = "$PSScriptRoot\exes"; $at = "C:\$(Split-Path $PSScriptRoot -Leaf)"
-Add-Type -Namespace Real -Name Board -MemberDefinition '[DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint a, uint b); [DllImport("user32.dll")] public static extern short VkKeyScanW(char c); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint p);'
-# As a keyboard sends it: every key with its own place on the board, down and up.
-function Key($k) { $s = [Real.Board]::MapVirtualKeyW($k, 0); [Made.Up]::keybd_event($k, $s, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 30; [Made.Up]::keybd_event($k, $s, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
-function Hand($words) { foreach ($c in $words.ToCharArray()) { Key ([Real.Board]::VkKeyScanW($c) -band 255) } }
-function Front { $p = 0; [Real.Board]::GetWindowThreadProcessId([Real.Board]::GetForegroundWindow(), [ref]$p) | Out-Null; (Get-Process -Id $p -ErrorAction Ignore).ProcessName }
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-foreach ($a in 'Stash') {
-    Say "=== $a"
-    $file = "$env:APPDATA\$a\$(if ($a -eq 'Stash') { 'vault.dat' } else { 'accounts.dat' })"
-    Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore
-    Begin $a 5; Say "    in front: $(Front)"
-    if ((Front) -ne $a) { Icon $a 0x202; Say "    after a click on its icon: $(Front)" }
-    # Without this, Stash opens by itself on this PC.
-    foreach ($n in 'No', 'Keep codes unlocked on this PC') { if ((Names $a) -match "(^|\| )$n( \||$)") { Say "    $n pressed: $(Press $a $n)" } }
-    Click 300 300; Icon $a 0x202; if ((Front) -ne $a) { Icon $a 0x202 }; Photo "$a before"
-    Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed once"; Key 13; Start-Sleep 1
-    Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed twice"; Key 13; Start-Sleep 5
-    Photo "$a chosen"; Say "    there: $(Names $a)"
-    Get-ChildItem "$env:APPDATA\$a" -Recurse -ErrorAction Ignore | ForEach-Object { Say "    file $($_.Name) $($_.Length)" }
-    End $a; Begin $a 5; Say "    in front: $(Front)"
-    if ((Front) -ne $a) { Icon $a 0x202; Say "    after a click on its icon: $(Front)" }
-    Photo "$a locked"
-    Hand 'wrong one'; Key 13; Start-Sleep 5; Photo "$a wrong"; Say "    wrong: $(Names $a)"
-    Hand 'made up for this test'; Key 13; Start-Sleep 5; Photo "$a unlocked"; Say "    right: $(Names $a)"
-    Icon $a 0x205; Photo "$a menu"; Say "    menu: $(Names $a)"; if ((Press $a 'Lock now') -or (Press $a 'Lock')) { Start-Sleep 1; Icon $a 0x202; Photo "$a locked again"; Say "    locked again: $(Names $a)" }
-    End $a
+. "$PSScriptRoot\sound.ps1"
+# Windows 10's own page gives a program its own output. Does an old-style program go there after a restart?
+$one = "$PSScriptRoot\tools\follow.exe"; Copy-Item $one C:\oldone.exe -Force
+Say "    outputs: $([Sound]::Outputs())"
+$p = Start-Process C:\oldone.exe old -PassThru -WindowStyle Hidden; Start-Sleep 2
+Start-Process ms-settings:apps-volume; Start-Sleep 5; Photo 'page'
+$A = [Windows.Automation.AutomationElement]
+$all = { $A::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -eq 'Settings' } | ForEach-Object { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) } }
+$boxes = @(& $all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ComboBox' })
+$boxes | ForEach-Object { Say "    box: $($_.Current.Name) / $($_.Current.AutomationId)" }
+$box = $boxes | Where-Object { $_.Current.AutomationId -eq "SystemSettings_Audio_Mixer_App$($p.Id)_ComboBox" -and $_.Current.Name -eq 'Output' } | Select-Object -First 1
+if ($box) {
+    $how = $null; $box.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$how) | Out-Null; $how.Expand(); Start-Sleep 2; Photo 'page open'
+    $items = @(& $all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ListItem' }); $items | ForEach-Object { Say "    item: $($_.Current.Name)" }
+    $it = $items | Where-Object { $_.Current.Name -match '^Speakers \(Audio Device|^Audio Device' } | Select-Object -First 1
+    if ($it) { $s = $null; $it.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$s) | Out-Null; $s.Select(); Start-Sleep 3; Photo 'page chosen' }
 }
+Say "    before the restart, $($p.Id):"; & $one where | ForEach-Object { Say "    $_" }
+$p.Kill(); Start-Sleep 2
+# real.exe look: where does each program play now?
+$p = Start-Process C:\oldone.exe old -PassThru -WindowStyle Hidden; Start-Sleep 4; Photo 'page after a restart'
+Say "    the program is $($p.Id), playing:"; & $one where | ForEach-Object { Say "    $_" }
+$p.Kill(); Get-Process SystemSettings -ErrorAction Ignore | Stop-Process -Force

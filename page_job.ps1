@@ -9,7 +9,7 @@ $A = [Windows.Automation.AutomationElement]
 $all = { $A::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -eq 'Settings' } | ForEach-Object { $_.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) } }
 $boxes = @(& $all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ComboBox' })
 $boxes | ForEach-Object { Say "    box: $($_.Current.Name) / $($_.Current.AutomationId)" }
-$box = $boxes | Where-Object { $_.Current.Name -match 'oldone|follow' } | Select-Object -First 1
+$box = $boxes | Where-Object { $_.Current.AutomationId -eq "SystemSettings_Audio_Mixer_App$($p.Id)_ComboBox" -and $_.Current.Name -eq 'Output' } | Select-Object -First 1
 if ($box) {
     $how = $null; $box.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$how) | Out-Null; $how.Expand(); Start-Sleep 2; Photo 'page open'
     $items = @(& $all | Where-Object { $_.Current.ControlType.ProgrammaticName -eq 'ControlType.ListItem' }); $items | ForEach-Object { Say "    item: $($_.Current.Name)" }
