@@ -1,3 +1,20 @@
-    at 7: window 1901268 said 0 rect 1091,760,1115,800, written down: False
-    at 17: window 1901268 said 0 rect 1091,760,1115,800, written down: False
-    at 48: window 1901268 said 1 rect 1091,760,1115,800, written down: True
+=== Charge
+    asks: Charge | Mouse: Mouse Not found | Headset: Headset Not found | Look again | Automatically | Just tell me | No
+    shade: Shade 0 visible False rect 0,0,0,0
+ok    Just tell me can be pressed
+    after Just tell me: Charge | Mouse: Mouse Not found | Headset: Headset Not found | Look again
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 3474142 visible True rect 177,57,1103,703
+    about: Charge | Devices | Taskbar icon | Messages | General | About | Close | Tell me about new versions | Update automatically
+    window 210,90,1070,670
+    dragged: Shade 3474142 visible True rect -3,-17,923,629
+    other desktop: Shade 3474142 visible False rect -3,-17,923,629
+    back: Shade 3474142 visible True rect -3,-17,923,629
+    own memory 16.1 MB, busy 0 s of 5
+    minimised: Shade 3474142 visible False rect -3,-17,923,629
+    restored: Shade 3474142 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
