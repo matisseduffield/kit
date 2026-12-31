@@ -35,3 +35,20 @@ ok    it does not ask again
     own memory 14.3 MB, busy 0 s of 5
     minimised: Shade 1442272 visible False rect -3,-17,923,629
     restored: Shade 1442272 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
+=== Swap
+    asks: Swap | Automatically | Just tell me | No | Add account
+    shade: Shade 0 visible False rect 0,0,0,0
+ok    Automatically can be pressed
+    after Automatically: Swap | Add account
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 1573344 visible True rect 177,57,1103,703
+    about: Swap | Accounts | Confirmations | Switching | General | Security | About | Close | Tell me about new versions | Update automatically | Files
+    window 210,90,1070,670
+    dragged: Shade 1573344 visible True rect -3,-17,923,629
+    other desktop: Shade 1573344 visible False rect -3,-17,923,629
+    back: Shade 1573344 visible True rect -3,-17,923,629
