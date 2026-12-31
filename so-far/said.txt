@@ -1,19 +1,9 @@
-=== Scenes
-    asks: Scenes | Automatically | Just tell me | No | Play | Work | Night
+=== Tidy
+    asks: Tidy | Automatically | Just tell me | No | C: | Clean up | Startup | Find | Backup
     shade: Shade 0 visible False rect 0,0,0,0
 ok    Just tell me can be pressed
-    after Just tell me: Scenes | Play | Work | Night
+    after Just tell me: Tidy | C: | Clean up | Startup | Find | Backup
     clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
 ok    it does not ask again
     closed: Shade 0 visible False rect 0,0,0,0
-    settings: Shade 721026 visible True rect 177,57,1103,703
-    about: Scenes | Play | Work | Night | New scene | General | About | Close | Tell me about new versions | Update automatically | Files
-    window 210,90,1070,670
-    dragged: Shade 721026 visible True rect -3,-17,923,629
-    other desktop: Shade 721026 visible False rect -3,-17,923,629
-    back: Shade 721026 visible True rect -3,-17,923,629
-    own memory 18.3 MB, busy 0 s of 5
-    minimised: Shade 721026 visible False rect -3,-17,923,629
-    restored: Shade 721026 visible True rect -3,-17,923,629
-    closed: Shade 0 visible False rect 0,0,0,0
-ok    still runs
+    settings: Shade 1704048 visible True rect 177,57,1103,703
