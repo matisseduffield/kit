@@ -1,0 +1,20 @@
+the rest plays on Some("High Definition Audio Device")
+
+ONE THAT FOLLOWS
+at first: own None, plays with the rest, late false, volume 37, refused false
+given High Definition Audio Device: own Some("High Definition Audio Device"), plays with the rest, late false, volume 37, refused false
+given Audio Device: own Some("Audio Device"), plays with the rest, late true, volume 37, refused false
+given back: own None, plays with the rest, late false, volume 37, refused false
+
+ONE THAT STAYS
+at first: own None, plays with the rest, late false, volume 37, refused false
+a second later: own Some("Audio Device"), plays with the rest, late false, volume 37, refused false
+a while later: own Some("Audio Device"), plays with the rest, late true, volume 37, refused false
+started again: own Some("Audio Device"), plays with the rest, late false, volume 37, refused false
+
+SWITCHED OFF WHILE IT DOESN'T RUN
+undone []
+started again: own None, plays with the rest, late false, volume 37, refused false
+undone ["follow.exe"]
+switched on: own None, plays with the rest, late false, volume 37, refused false
+at the end: own None, plays with the rest, late false, volume 37, refused false
