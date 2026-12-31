@@ -7,3 +7,14 @@ ok    Just tell me can be pressed
 ok    it does not ask again
     closed: Shade 0 visible False rect 0,0,0,0
     settings: Shade 1639254 visible True rect 177,57,1103,703
+    about: Clips | Copies | General | History | Privacy | About | Close | Tell me about new versions | Update automatically | Files
+    window 210,90,1070,670
+    dragged: Shade 1639254 visible True rect -3,-17,923,629
+    other desktop: Shade 1639254 visible False rect -3,-17,923,629
+    back: Shade 1639254 visible True rect -3,-17,923,629
+    own memory 14.6 MB, busy 0 s of 5
+    minimised: Shade 1639254 visible False rect -3,-17,923,629
+    restored: Shade 1639254 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
