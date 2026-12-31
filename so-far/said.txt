@@ -1,36 +1,5 @@
-=== Snap
-WRONG takes the screen
-WRONG the picture is there
-    there: Snap | The shot | Draw | Copy | Copy text | Pin | Show in folder
-    pictures: 1; picture on the clipboard: True
-ok    reads text
-    read: Table for four at seven
-The good camera and sunscreen
-Train leaves platform nine at noon
-ok    starts a Video
-    there: Snap | Pause | Leave the PC's sound out | Throw it away | Stop
-    pressed Stop
+outputs: Speakers (Audio Device), Speakers (High Definition Audio Device)
+chosen: Speakers (Audio Device) 71% muted 0
+=== Mixer
     there: 
-ok    starts a GIF
-    there: Snap | Pause | Throw it away | Stop
-    pressed Stop
-    there: 
-    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.05.46.png 29379
-    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.05.54.png 9580
-    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.06.15.mp4 133572
-    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.06.36.gif 20136
-=== Clips
-    there: Clips | All | Text | Links | Images | Files | Settings | Train leaves at noon | Pin | Image, 300 x 180 | Pin | The good camera and sunscreen | Pin
-ok    Windows + V and Enter paste the newest
-=== Stash
-    there: 
-    there: 
-WRONG its file is there
-    wrong: 
-    right: 
-    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
-=== Swap
-    there: 
-    there: 
-WRONG its file is there
-    wrong: 
+    there: Mixer | Devices | Apps | Popup | General | About | Close | Favourite 1: Choose | Favourite 2: Audio Device | Swap now | Windows sound settings | Audio Device Speakers | High Definition Audio Device Speakers
