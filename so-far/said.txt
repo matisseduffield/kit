@@ -1,21 +1,9 @@
-    outputs: {0.0.0.00000000}.{9d5c1cfc-b895-4d63-9e9c-1648ae1cc767} {0.0.0.00000000}.{ed37b128-8313-4d50-9f1b-62702e6fefbb}
-    box: Output / SystemSettings_Audio_OutputList_ComboBox
-    box: Input / SystemSettings_Audio_InputList_ComboBox
-    box: Output / SystemSettings_Audio_Mixer_App0_ComboBox
-    box: Input / SystemSettings_Audio_Mixer_App0_ComboBox
-    box: Output / SystemSettings_Audio_Mixer_App7052_ComboBox
-    box: Input / SystemSettings_Audio_Mixer_App7052_ComboBox
-    item: Speakers (High Definition Audio Device)
-    item: No input devices found
-    item: System sounds
-    item: Default
-    item: Default
-    item: oldone.exe
-    item: Default
-    item: Speakers (High Definition Audio Device)
-    item: Speakers (Audio Device)
-    item: Default
-    before the restart, 7052:
-    on Speakers (High Definition Audio Device): program 7052 state 1
-    on Speakers (High Definition Audio Device): program 0 state 0
-    on Speakers (Audio Device): program 0 state 0
+=== Scenes
+    asks: Scenes | Automatically | Just tell me | No | Play | Work | Night
+    shade: Shade 0 visible False rect 0,0,0,0
+ok    Just tell me can be pressed
+    after Just tell me: Scenes | Play | Work | Night
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 1966552 visible True rect 177,57,1103,703
