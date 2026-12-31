@@ -18,3 +18,11 @@ ok    it does not ask again
     closed: Shade 0 visible False rect 0,0,0,0
 ok    still runs
     closed: Shade 0 visible False rect 0,0,0,0
+=== Stash
+    asks: Stash | Automatically | Just tell me | No | Codes | Passwords | Settings | Add a password | Import | Add a code
+    shade: Shade 3539678 visible True rect 935,383,1305,785
+ok    No can be pressed
+    after No: Stash | Codes | Passwords | Settings | Add a password | Import | Add a code
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
