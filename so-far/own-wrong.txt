@@ -1,1 +1,2 @@
-    it was sent to Speakers (High Definition Audio Device)
+    open: 0
+    open: 0
