@@ -377,3 +377,21 @@ fn pictures() {
     let tray = tray_picture();
     image::RgbaImage::from_raw(tray.size as u32, tray.size as u32, tray.dots).unwrap().save(folder.join("f1 tray.png")).unwrap();
 }
+
+/// The card that asks about new versions: `KIT_PICTURES=<folder> cargo test only_the_question -- --ignored`
+#[test]
+#[ignore = "only when pictures are wanted"]
+fn only_the_question() {
+    use super::tests::kept;
+    use window::{Section, View};
+    let folder = std::path::PathBuf::from(std::env::var_os("KIT_PICTURES").expect("KIT_PICTURES says where they go"));
+    std::fs::create_dir_all(&folder).unwrap();
+    let save = |name: &str, screen: &Screen| screen.paper.draw(&screen.ctx, screen.size(), 2.0, WALL).save(folder.join(format!("{name}.png"))).unwrap();
+    let mut s = kept(2.0, 9);
+    s.app.updates.pretend_new();
+    s.open(false);
+    save("asks", &s);
+    s.app.updates.answer(renew::Answer::Itself);
+    s.window(Section::About, View::All);
+    save("asks about", &s);
+}

@@ -47,7 +47,7 @@ How it's locked, in short (the details are on top of `src/moving.rs`):
 
 ## Getting and updating
 
-Kit goes online only for **Check for updates**, **Get** and **Update**, and once a day if "Automatic updates" is switched on, or "Look for new ones every day". Both are off at first. It only talks to GitHub, which sees an address and which app was asked about, as with any download.
+Kit goes online only for **Check for updates**, **Get** and **Update**, and once a day if "Automatic updates" is switched on, or "Look for new ones every day". Both are off at first: a card above the popup asks once, after the first pages, and until there's an answer nothing is looked for. That answer goes for all of the apps, which then don't ask one by one. It only talks to GitHub, which sees an address and which app was asked about, as with any download.
 
 - Beside each release there's a small text, `update.txt`, with the version, the size and the SHA-256 of the program. It's signed (ECDSA, P-256, by Windows' own code). The public half of the key is `KEYS` in `renew/src/lib.rs`. Another app's text, an older version, or a program with one bit changed is refused before anything is run. Windows' virus scanner sees it too.
 - A new app goes to `%LOCALAPPDATA%\Programs\<app>`, or to a folder you choose. One that's there already is updated where it is.

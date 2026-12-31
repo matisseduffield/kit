@@ -20,8 +20,8 @@ use std::{
 use windows_sys::core::{BOOL, HRESULT};
 use zeroize::{Zeroize, Zeroizing};
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LocalFree, RECT, WAIT_OBJECT_0},
-    Graphics::{Dwm::{DWM_CLOAKED_APP, DWMWA_CLOAKED, DwmGetWindowAttribute}, Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow}},
+    Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LocalFree, WAIT_OBJECT_0},
+    Graphics::{Dwm::{DWM_CLOAKED_APP, DWMWA_CLOAKED, DwmGetWindowAttribute}, Gdi::{MONITOR_DEFAULTTONULL, MonitorFromWindow}},
     Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
     Storage::{CloudFilters::{CF_IN_SYNC_STATE_IN_SYNC, CF_PLACEHOLDER_BASIC_INFO}, FileSystem::{CreateFileW, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileVersionInfoSizeW, GetFileVersionInfoW, GetLogicalDrives, GetVolumeInformationW, OPEN_EXISTING, VS_FIXEDFILEINFO, VerQueryValueW}},
     System::{
@@ -32,7 +32,7 @@ use windows_sys::Win32::{
         Registry::*,
         Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, WaitForSingleObject},
     },
-    UI::{Shell::*, WindowsAndMessaging::{EnumWindows, FindWindowW, GWL_STYLE, GetClassNameW, GetForegroundWindow, GetPropW, GetShellWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_SHOWNORMAL, WS_CAPTION}},
+    UI::{Shell::*, WindowsAndMessaging::{EnumWindows, FindWindowW, GetClassNameW, GetForegroundWindow, GetPropW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SW_SHOWNORMAL}},
 };
 
 pub struct Real;
@@ -258,30 +258,6 @@ fn is_seen(app: App) -> bool {
 fn is_not_free(app: App) -> bool {
     const FREE: &str = "Free";
     matches!(app, App::Stash | App::Swap) && window(app).is_some_and(|window| unsafe { GetPropW(window, wide(FREE).as_ptr()) }.is_null())
-}
-
-/// Whether what's in front fills its whole screen, such as a game or a film. Windows' own answer to that also counts what lies behind
-/// everything, such as a moving wallpaper or Smooth, and would say so for ever.
-fn is_busy() -> bool {
-    unsafe {
-        let mut state = 0;
-        if SHQueryUserNotificationState(&mut state) >= 0 && matches!(state, QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE) { return true }
-        fills(GetForegroundWindow())
-    }
-}
-
-/// A window with a title that's only as big as it gets doesn't count, nor does the desktop.
-fn fills(window: HWND) -> bool {
-    unsafe {
-        if window.is_null() || window == GetShellWindow() || IsWindowVisible(window) == 0 || GetWindowLongW(window, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION { return false }
-        let mut name = [0; 32];
-        let long = GetClassNameW(window, name.as_mut_ptr(), 32) as usize;
-        if matches!(String::from_utf16_lossy(&name[..long]).as_str(), "Progman" | "WorkerW" | "SmoothShell") { return false }
-        let (mut at, mut screen) = (std::mem::zeroed::<RECT>(), MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..std::mem::zeroed() });
-        let whole = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut screen) != 0 && GetWindowRect(window, &mut at) != 0;
-        let all = screen.rcMonitor;
-        whole && at.left <= all.left && at.top <= all.top && at.right >= all.right && at.bottom >= all.bottom
-    }
 }
 
 fn running(app: App) -> Option<Running> { process_of(window(app)?) }
@@ -537,9 +513,9 @@ impl Machine for Real {
 
     fn can_get(&self) -> bool { true }
 
-    fn in_use(&self, app: App) -> bool { is_seen(app) || is_not_free(app) }
+    fn in_use(&self, app: App) -> bool { is_seen(app) || is_not_free(app) || running(app).is_some() && renew::sees_to_itself(&about(app, PathBuf::new()).data) }
 
-    fn is_busy(&self) -> bool { is_busy() }
+    fn is_busy(&self) -> bool { renew::is_busy() }
 
     fn newest(&self) -> Result<(HashMap<App, Newer>, Vec<App>), String> {
         let all: Vec<_> = std::thread::scope(|scope| {
@@ -678,22 +654,19 @@ mod tests {
     }
 
     #[test]
-    fn only_what_fills_the_screen_is_a_game() {
+    fn what_can_be_seen_is_out() {
         let _alone = WINDOWS.lock();
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let class: Vec<u16> = "Static\0".encode_utf16().collect();
-        let (wide, high) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
-        for (style, wide, high, is) in [(WS_POPUP, wide, high, true), (WS_POPUP, wide, high - 48, false), (WS_OVERLAPPEDWINDOW, wide + 16, high + 16, false)] {
-            let window = unsafe { CreateWindowExW(WS_EX_NOACTIVATE, class.as_ptr(), class.as_ptr(), style | WS_VISIBLE, 0, 0, wide, high, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
-            assert!(!window.is_null());
-            let (fills, out) = (fills(window), is_out(window));
-            unsafe { ShowWindow(window, SW_HIDE) };
-            let hidden = is_out(window) || super::fills(window);
-            unsafe { SetWindowPos(window, std::ptr::null_mut(), -10_000, -10_000, 0, 0, SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE) };
-            let away = is_out(window);
-            unsafe { DestroyWindow(window) };
-            assert_eq!((fills, out, hidden, away), (is, true, false, false), "{style:x}");
-        }
+        let window = unsafe { CreateWindowExW(WS_EX_NOACTIVATE, class.as_ptr(), class.as_ptr(), WS_POPUP | WS_VISIBLE, 0, 0, 300, 200, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null()) };
+        assert!(!window.is_null());
+        let out = is_out(window);
+        unsafe { ShowWindow(window, SW_HIDE) };
+        let hidden = is_out(window);
+        unsafe { SetWindowPos(window, std::ptr::null_mut(), -10_000, -10_000, 0, 0, SWP_NOSIZE | SWP_SHOWWINDOW | SWP_NOACTIVATE) };
+        let away = is_out(window);
+        unsafe { DestroyWindow(window) };
+        assert_eq!((out, hidden, away), (true, false, false));
     }
 
     /// One test's window would be what the other one looks for: they're all of the same program.

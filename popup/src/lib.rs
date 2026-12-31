@@ -26,6 +26,8 @@ pub mod run;
 #[path = "elsewhere.rs"]
 pub mod platform;
 #[cfg(windows)]
+mod shade;
+#[cfg(windows)]
 mod taskbar;
 #[cfg(windows)]
 mod watch;

@@ -89,6 +89,7 @@ impl App {
             // Without the other it only says what's new. There's no putting it in place without looking.
             if rows.switch(Icon::Again, "Look for new ones every day", &mut { self.prefs.looks() }) {
                 self.prefs.check = !self.prefs.looks();
+                self.speak();
                 if self.prefs.check { self.check(false) } else { self.set_renew(false) }
             }
         });
@@ -105,7 +106,7 @@ impl App {
             if (no || yes) && let Some(panel) = &mut self.panel { panel.sure = false }
             if yes {
                 self.prefs.reset();
-                self.updates.turn(false);
+                self.updates.reset();
                 motion::settle(self.prefs.still);
                 self.say("Reset. The copies stay");
             }

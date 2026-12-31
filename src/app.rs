@@ -224,6 +224,7 @@ impl App {
         let mut app = Self::with(cc.egui_ctx.clone(), window, std::env::var_os("KIT_DIR").map_or_else(platform::data_folder, PathBuf::from), machine::find(), events);
         // One that's made up replaces nothing.
         if !app.machine.pretends() { app.updates = notice::begin(&cc.egui_ctx, NAME, VERSION, &["settings.json"]) }
+        app.speak();
         platform::set_anchor(app.prefs.anchor);
         platform::set_icon(tray_picture(), NAME.into());
         let waker = cc.egui_ctx.clone();
@@ -242,6 +243,7 @@ impl App {
             motion::settle(app.prefs.still);
             (app.unseen, app.open, app.welcome) = (false, true, !app.prefs.started && !app.unread);
             app.refresh();
+            app.asks_again();
             motion::begin(&cc.egui_ctx, opening());
             // It isn't opened from the icon this time, which is when that's read otherwise.
             if !app.machine.pretends() { app.along = platform::starts_with_windows() }
@@ -391,6 +393,7 @@ impl App {
     /// Whether new versions come by themselves. Kit asks about itself for as long then, if it doesn't already.
     fn set_renew(&mut self, on: bool) {
         self.prefs.renew = on;
+        self.speak();
         if on && !self.updates.on() {
             self.prefs.own = true;
             self.updates.turn(true);
@@ -575,6 +578,40 @@ impl App {
 
     // ------------------------------------------------------------ what comes in from outside
 
+    /// Whether the card that asks about new versions is there this time. What's said here goes for all of the apps, so it isn't asked again
+    /// where that's settled already, nor before the first pages.
+    fn asks_again(&self) {
+        if self.prefs.started {
+            notice::opened(&self.ctx, &self.updates, (!cfg!(test)).then(platform::room));
+        }
+    }
+
+    /// Nor do the others ask then.
+    fn speak(&self) {
+        if self.prefs.looks() { self.updates.speaks_for_all() }
+    }
+
+    fn answer(&mut self, answer: renew::Answer) {
+        self.updates.answer(renew::Answer::No);
+        match answer {
+            renew::Answer::Itself => self.set_renew(true),
+            renew::Answer::Tell => {
+                self.prefs.check = true;
+                self.updates.turn(true);
+                self.check(false);
+            }
+            renew::Answer::No => {}
+        }
+        self.updates.speaks_for_all();
+        self.keep_prefs();
+        self.watch();
+    }
+
+    /// How much higher the window is for it.
+    fn extra(&self) -> f32 {
+        if self.page == Page::Main { notice::extra(&self.ctx, self.whole().y - 2.0 * ROOM) } else { 0.0 }
+    }
+
     fn take_events(&mut self) {
         while let Ok(event) = self.events.try_recv() {
             if matches!(event, Event::Opened { .. } | Event::Keys | Event::Due) { self.read_again() }
@@ -597,6 +634,7 @@ impl App {
                     if !self.machine.pretends() { self.along = platform::starts_with_windows() }
                     self.refresh();
                     self.keeping.asks = 0;
+                    self.asks_again();
                     // Written down once it closes: saving takes a moment, and the popup would come that much later.
                     let here = platform::anchor();
                     self.elsewhere |= self.prefs.anchor != here;
@@ -715,9 +753,12 @@ impl App {
             return;
         }
         let whole = self.whole();
-        let sheet = Rect::from_min_size(Pos2::ZERO, whole).shrink(ROOM);
+        let extra = self.extra();
+        let all = Rect::from_min_size(Pos2::ZERO, whole + vec2(0.0, extra)).shrink(ROOM);
+        let sheet = notice::beside(&ctx, all, extra);
+        let asks = notice::card_at(&ctx, all);
         let (focused, escape, beside) = ctx.input(|i| {
-            let beside = i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|at| !sheet.contains(at) && !(self.page == Page::Main && notice::on_badge(&self.updates, sheet, at)));
+            let beside = i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|at| !sheet.contains(at) && !(self.page == Page::Main && notice::on_badge(&self.updates, sheet, at)) && !asks.is_some_and(|card| card.contains(at)));
             (i.viewport().focused == Some(true), i.key_pressed(Key::Escape), beside)
         });
         let left = !focused && self.had_focus && self.opened.elapsed() > Duration::from_millis(250);
@@ -741,14 +782,16 @@ impl App {
         }
         let flip = motion::run(&ctx, flipped(), motion::SMOOTH).map_or(1.0, |gone| motion::ease(gone / motion::SMOOTH));
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
-            let sheet = sheet.translate(vec2(0.0, motion::near(ui.ctx(), 8.0 * (1.0 - open))));
+            let up = vec2(0.0, motion::near(ui.ctx(), 8.0 * (1.0 - open)));
+            let (sheet, all) = (sheet.translate(up), all.translate(up));
             ui.multiply_opacity(open);
             look::sheet(ui.painter(), sheet);
             // Another page of the popup comes in while its box is already there.
             let mut page = part(ui, ui.max_rect());
             page.multiply_opacity(flip);
             let whole = std::mem::replace(ui, page);
-            match self.page {
+            let page = self.page;
+            match page {
                 Page::Menu => self.menu(ui, sheet),
                 Page::Main => {
                     self.main(ui, sheet);
@@ -758,6 +801,11 @@ impl App {
             }
             *ui = whole;
             self.draw_toast(ui, sheet, false);
+            if page == Page::Main && self.page == Page::Main && self.panel.is_none()
+                && let Some(answer) = notice::ask(ui, all, "your apps", mark)
+            {
+                self.answer(answer);
+            }
         });
         if self.welcome && !gone {
             // What's in the places says which page comes first. One that doesn't answer isn't waited for.
@@ -773,7 +821,7 @@ impl App {
             // It becomes another window from the next frame on.
             return;
         }
-        let size = if gone { whole } else { self.whole() };
+        let size = (if gone { whole } else { self.whole() }) + vec2(0.0, self.extra());
         let size = (size * ctx.pixels_per_point()).round();
         if size != self.size {
             self.size = size;
@@ -891,7 +939,7 @@ impl eframe::App for App {
         // A new version is taking over, and whatever comes in is for that one.
         if platform::is_aside() { return }
         self.take_events();
-        notice::tend(&self.updates, NAME, self.is_free());
+        notice::tend(&self.updates, NAME, self.is_free(), false);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) { self.draw(ui) }
