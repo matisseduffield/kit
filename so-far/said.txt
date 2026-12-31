@@ -1,11 +1,17 @@
-=== Stash
-    there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Start | I have a backup
-    there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Use at least 8 characters. | Start | I have a backup
-WRONG its file is there
-    wrong: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Start | I have a backup
-    right: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Use at least 8 characters. | Start | I have a backup
-    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
-=== Swap
-    there: Swap | Done
-    there: 
-WRONG its file is there
+Charge window 852606 said 0 rect 1091,760,1115,800
+Snap window 262804 said 1 rect 1067,760,1091,800
+Clips window 983266 said 1 rect 1067,760,1091,800
+NotifyIconOverflowWindow 65826 visible False rect 0,0,0,0
+Shell_TrayWnd 65792 visible True rect 0,760,1280,800
+  bar: Start / Start / 0,760,48,40
+  bar: ReBarWindow32 /  / 46,760,1021,40
+  bar: MSTaskSwWClass / Running applications / 48,760,1019,40
+  bar: MSTaskListWClass / Running applications / 48,760,1019,40
+  bar: TrayNotifyWnd /  / 1067,760,213,40
+  bar: Button /  / 1067,760,24,40
+  bar: ToolbarWindow32 / System Promoted Notification Area / 1091,760,24,40
+  bar: SysPager /  / 1115,760,48,40
+  bar: ToolbarWindow32 / User Promoted Notification Area / 1115,760,48,40
+  bar: TrayClockWClass / System Clock, 7:17 AM, ?12/?31/?2026 / 1163,760,64,40
+  bar: TrayButton / Action Center, No new notifications / 1227,760,48,40
+  bar: TrayShowDesktopButtonWClass /  / 1275,760,5,40
