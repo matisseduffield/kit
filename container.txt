@@ -23,3 +23,5 @@ BdsDxe: starting Boot0002 "UEFI QEMU DVD-ROM QM00013 " from PciRoot(0x0)/Pci(0x5
 
 [1;34m❯ [1;36mWindows started successfully, visit http://127.0.0.1:8006/ to view the screen...[0m
 
+Press any key to boot from CD or DVD.BdsDxe: loading Boot0005 "Windows Boot Manager" from HD(1,GPT,9FDFCEEE-26E0-4137-A134-C3501318B17B,0x800,0x40000)/\EFI\Microsoft\Boot\bootmgfw.efi
+BdsDxe: starting Boot0005 "Windows Boot Manager" from HD(1,GPT,9FDFCEEE-26E0-4137-A134-C3501318B17B,0x800,0x40000)/\EFI\Microsoft\Boot\bootmgfw.efi
