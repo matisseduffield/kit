@@ -3,3 +3,20 @@ WRONG takes the screen
 WRONG the picture is there
     there: Snap | The shot | Draw | Copy | Copy text | Pin | Show in folder
     pictures: 1; picture on the clipboard: True
+ok    reads text
+    read: Table for four at seven
+The good camera and sunscreen
+Train leaves platform nine at noon
+ok    starts a Video
+    there: Snap | Pause | Leave the PC's sound out | Throw it away | Stop
+    pressed Stop
+    there: 
+ok    starts a GIF
+    there: Snap | Pause | Throw it away | Stop
+    pressed Stop
+    there: 
+    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.05.54.png 29379
+    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.06.02.png 9580
+    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.06.23.mp4 133572
+    C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.06.43.gif 20136
+=== Clips
