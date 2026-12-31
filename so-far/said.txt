@@ -10,3 +10,8 @@
     pressed: True
     after: Speakers (High Definition Audio Device) 67% muted 1
 === Tidy finds pages that Windows 10 calls something else
+    hdr: Tidy | Clear what's typed | HDR | Video playback
+    hdr opened Windows' settings: True
+    cameras: Tidy | Clear what's typed | Cameras
+    cameras opened Windows' settings: True
+=== Stash left out of screenshots, with its shadow
