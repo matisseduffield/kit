@@ -254,7 +254,10 @@ const NOTE: &str = "kit.json";
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Note {
     /// The apps that started with Windows.
-    along: Vec<App>, left_out: Vec<App>, often: Often, days: u32, tell: bool, check: bool, first: First, sounds: u8, advanced: bool, still: bool,
+    along: Vec<App>, left_out: Vec<App>, often: Often, days: u32, tell: bool, check: bool, first: First, sounds: u8, still: bool,
+    /// There's nothing hidden any more, but an older Kit can't read it without this.
+    #[serde(default)]
+    advanced: bool,
     /// Whether Kit did.
     itself: bool,
     /// Older ones don't say.
@@ -264,13 +267,13 @@ pub struct Note {
 
 impl Note {
     pub fn of(prefs: &Prefs, along: Vec<App>, itself: bool) -> Self {
-        Self { along, itself, left_out: prefs.left_out.clone(), often: prefs.often, days: prefs.days, tell: prefs.tell, check: prefs.check, first: prefs.first, sounds: prefs.sounds, advanced: prefs.advanced, still: prefs.still, renew: prefs.renew }
+        Self { along, itself, left_out: prefs.left_out.clone(), often: prefs.often, days: prefs.days, tell: prefs.tell, check: prefs.check, first: prefs.first, sounds: prefs.sounds, advanced: false, still: prefs.still, renew: prefs.renew }
     }
 
     /// For a Kit that hasn't been set up yet.
     pub fn put_in(&self, prefs: &mut Prefs) {
         (prefs.left_out, prefs.often, prefs.days, prefs.tell, prefs.check) = (self.left_out.clone(), self.often, self.days, self.tell, self.check);
-        (prefs.first, prefs.sounds, prefs.advanced, prefs.still, prefs.renew) = (self.first, self.sounds.min(100), self.advanced, self.still, self.renew);
+        (prefs.first, prefs.sounds, prefs.still, prefs.renew) = (self.first, self.sounds.min(100), self.still, self.renew);
     }
 
     pub fn starts(&self) -> bool { self.itself }

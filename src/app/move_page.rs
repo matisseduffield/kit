@@ -421,19 +421,19 @@ impl App {
         if self.moving.on && !self.moving.change {
             line(top.bottom() + 36.0, "Ready to move", true);
             line(top.bottom() + 61.0, if self.moving.stuck.is_empty() { "Get Kit on the new PC, and it brings everything back." } else { "Open Clips and Snap once, and copy again." }, false);
-            let card_at = Rect::from_min_size(pos2(left, top.bottom() + 84.0), vec2(room.width(), 2.0 * 48.0 + 8.0));
-            card(ui.painter(), card_at);
-            let mut rows = settings::Rows::on(ui, card_at.left(), card_at.top(), card_at.width());
-            if rows.button(Icon::Lock, BLUE, "Moving password", &["Change"]).is_some() { (self.moving.change, self.moving.fresh) = (true, true) }
-            let sure = self.panel.as_ref().is_some_and(|panel| panel.sure);
-            match rows.button(Icon::Screen, GREY, if sure { "Clips and Snap’s keys stay on this PC" } else { "Let copies move" }, if sure { &["Cancel", "Turn off"] } else { &["Turn off"] }) {
-                Some(0) if !sure => if let Some(panel) = &mut self.panel { panel.sure = true },
-                Some(at) => {
-                    if let Some(panel) = &mut self.panel { panel.sure = false }
-                    if at == 1 { self.close_moving() }
+            let mut panes = panes::Panes::new(ui, room, top.bottom() + 84.0);
+            panes.whole("", |rows| {
+                if settings::buttons(rows, Icon::Lock, "Moving password", &["Change"]).is_some() { (self.moving.change, self.moving.fresh) = (true, true) }
+                let sure = self.panel.as_ref().is_some_and(|panel| panel.sure);
+                match settings::buttons(rows, Icon::Screen, if sure { "Clips and Snap’s keys stay on this PC" } else { "Let copies move" }, if sure { &["Cancel", "Turn off"] } else { &["Turn off"] }) {
+                    Some(0) if !sure => if let Some(panel) = &mut self.panel { panel.sure = true },
+                    Some(at) => {
+                        if let Some(panel) = &mut self.panel { panel.sure = false }
+                        if at == 1 { self.close_moving() }
+                    }
+                    None => {}
                 }
-                None => {}
-            }
+            });
             return self.other_way(ui, pos2(left, foot + 20.0));
         }
         line(top.bottom() + 32.0, if self.moving.on { "Pick a new moving password" } else { "Pick a moving password" }, true);

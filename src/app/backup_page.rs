@@ -93,18 +93,17 @@ impl App {
         let place = |n: f32| Rect::from_min_size(pos2(room.left() + n * (half + GAP), top.bottom() + 3.0 * GAP + 2.0 * TILE), vec2(half, WIDE));
         let mut last = part(ui, place(0.0).union(place(1.0)));
         last.multiply_opacity(enter(self.entering, 9));
-        let row = |rect: Rect, name: &str, words: &str, ink: Color32, icons: &[(Icon, Color32)]| {
+        let row = |rect: Rect, name: &str, words: &str, ink: Color32, icons: &[Icon]| {
             let answer = press(&last, rect, Id::unique(("last", name)), name);
             let painter = last.painter();
             card(painter, rect);
             glow(painter, rect, 13.0, 12, near(&ctx, &answer));
             focused(painter, rect, 13.0, &answer);
-            for (at, (icon, colour)) in icons.iter().enumerate() {
-                let middle = rect.left_center() + vec2(32.0 + (icons.len() - 1 - at) as f32 * 15.0, 0.0);
-                painter.rect_filled(Rect::from_center_size(middle, Vec2::splat(37.0)), round(12.0), CARD);
-                badge(painter, middle, *icon, *colour, 32.0);
+            for (at, icon) in icons.iter().enumerate() {
+                let middle = rect.left_center() + vec2(32.0 + (icons.len() - 1 - at) as f32 * 28.0, 0.0);
+                sign(painter, middle, *icon, 21.0, ICON);
             }
-            let left = 62.0 + (icons.len() - 1) as f32 * 15.0;
+            let left = 62.0 + (icons.len() - 1) as f32 * 28.0;
             write(painter, rect.left_center() + vec2(left, -9.0), name, bold(14.5), half - left - 40.0, TEXT);
             write(painter, rect.left_center() + vec2(left, 9.5), words, medium(12.5), half - left - 40.0, ink);
             draw(painter, rect.right_center() - vec2(24.0, 0.0), Icon::Right, 15.0, 1.6, QUIET);
@@ -119,12 +118,12 @@ impl App {
             None if self.is_here(Tool::Tidy) => "Set up in Tidy".into(),
             None => "Tidy keeps those safe".into(),
         };
-        if row(place(0.0), "Games and folders", &words, QUIET, &[(Icon::Photo, LEAF), (Icon::Text, BLUE), (Icon::Game, VIOLET)]) {
+        if row(place(0.0), "Games and folders", &words, QUIET, &[Icon::Photo, Icon::Text, Icon::Game]) {
             if self.is_here(Tool::Tidy) { self.start(Tool::Tidy) } else { self.turn_to(Section::Apps, View::All) }
             return;
         }
         let (words, bad) = self.moving_words();
-        if row(place(1.0), "Moving to a new PC", &words, if bad { ORANGE } else { QUIET }, &[(Icon::Screen, BLUE)]) {
+        if row(place(1.0), "Moving to a new PC", &words, if bad { ORANGE } else { QUIET }, &[Icon::Screen]) {
             if self.moving.trip.is_some() || self.prefs.waits.is_some() { self.come_from_another() } else { self.turn_to(Section::Backup, View::Ready) }
         }
     }
@@ -180,7 +179,7 @@ impl App {
         }
         if all.is_empty() {
             card(ui.painter(), place);
-            badge(ui.painter(), place.center() - vec2(0.0, 40.0), Icon::Clock, GREY, 48.0);
+            sign(ui.painter(), place.center() - vec2(0.0, 40.0), Icon::Clock, 26.0, ICON);
             let away = self.keeping.away;
             let title = if away { self.why(&Trouble::Away) } else if self.is_here(tool) { "No copies yet".into() } else { "Not on this PC".into() };
             write_mid(ui.painter(), place.center() + vec2(0.0, 6.0), &title, bold(15.0), 300.0, TEXT);

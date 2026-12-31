@@ -85,7 +85,6 @@ pub struct Prefs {
     pub first: First,
     /// How loud its sounds are, in percent. 0 for none.
     pub sounds: u8,
-    pub advanced: bool,
     pub still: bool,
     /// Where new apps go. None for the usual place.
     pub install: Option<PathBuf>,
@@ -101,7 +100,7 @@ impl Default for Prefs {
             anchor: None, started: false, seen: HashMap::new(),
             place: None, often: Often::Hourly, days: 90, left_out: vec![], states: HashMap::new(), tell: true, told: false, waits: None,
             stays: vec![], check: false, renew: false, own: false, fresh: vec![], checked: 0, newest: HashMap::new(),
-            first: First::Apps, sounds: 0, advanced: false, still: false, install: None, damaged: false,
+            first: First::Apps, sounds: 0, still: false, install: None, damaged: false,
         }
     }
 }
