@@ -1,9 +1,9 @@
-=== Scenes
-    asks: Scenes | Automatically | Just tell me | No | Play | Work | Night
+=== Tidy
+    asks: Tidy | Automatically | Just tell me | No | C: | Clean up | Startup | Find | Backup
     shade: Shade 0 visible False rect 0,0,0,0
 ok    Just tell me can be pressed
-    after Just tell me: Scenes | Play | Work | Night
+    after Just tell me: Tidy | C: | Clean up | Startup | Find | Backup
     clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
 ok    it does not ask again
     closed: Shade 0 visible False rect 0,0,0,0
-    settings: Shade 1966552 visible True rect 177,57,1103,703
+    settings: Shade 2032088 visible True rect 177,57,1103,703
