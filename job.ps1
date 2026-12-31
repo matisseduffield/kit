@@ -1,41 +1,15 @@
 . "$PSScriptRoot\lib.ps1"
-. "$PSScriptRoot\probe.ps1"
-$apps = "$PSScriptRoot\exes"; $at = 'C:\both'; $n = 0
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-function Shade { [Tray]::Win('Shade') }
-function Drag($x, $y, $a, $b) {
-    [Made.Up]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300
-    [Made.Up]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 120
-    1..10 | ForEach-Object { [Made.Up]::SetCursorPos($x + ($a - $x) * $_ / 10, $y + ($b - $y) * $_ / 10) | Out-Null; Start-Sleep -Milliseconds 40 }
-    [Made.Up]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep 1
-}
-foreach ($a in (Get-ChildItem $apps\*.exe).BaseName) {
-    Say "=== $a"
-    Get-Process $a -ErrorAction Ignore | Stop-Process -Force
-    # From nothing, so that it asks.
-    Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore
-    Begin $a 5; if ((Names $a) -notmatch 'Automatically') { Icon $a 0x202 }
-    Photo "$a 1 asks"; Say "    asks: $(Names $a)"; Say "    shade: $(Shade)"
-    $which = @('Just tell me', 'No', 'Automatically')[$n++ % 3]
-    Check "$which can be pressed" (Press $a $which)
-    Photo "$a 2 answered with $which"; Say "    after ${which}: $(Names $a)"
-    Letters '{ESC}'; Click 300 300; Icon $a 0x202; Photo "$a 2 opened again"
-    Check 'it does not ask again' ((Names $a) -notmatch 'Automatically')
-    Letters '{ESC}'; Click 300 300; Say "    closed: $(Shade)"
-    Icon $a 0x205; Photo "$a 3 menu"
-    if (-not (Press $a 'Settings')) { Say "    $none"; if ($a -eq 'Tidy') { Press $a 'Open Tidy' } }
-    Start-Sleep 1; Photo "$a 4 settings"; Say "    settings: $(Shade)"
-    if (Press $a 'About') { Start-Sleep 1; Photo "$a 4 about"; Say "    about: $(Names $a)" }
-    $w = Get-Process $a | Select-Object -First 1; $w.Refresh(); $r = New-Object Tray+R; [Tray]::GetWindowRect($w.MainWindowHandle, [ref]$r) | Out-Null; Say "    window $r"
-    Drag ($r.l + 500) ($r.t + 14) ($r.l + 320) ($r.t - 60); Photo "$a 5 dragged"; Say "    dragged: $(Shade)"
-    # Another desktop, and back.
-    Keys @(0x5B, 0x11, 0x44); Start-Sleep 1; Say "    other desktop: $(Shade)"; Photo "$a 6 other desktop"
-    Keys @(0x5B, 0x11, 0x73); Start-Sleep 1; Say "    back: $(Shade)"
-    $c = $w.CPU; Start-Sleep 5; $w.Refresh(); Say "    own memory $([math]::Round($w.PrivateMemorySize64 / 1MB, 1)) MB, busy $([math]::Round($w.CPU - $c, 2)) s of 5"
-    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x112, [IntPtr]0xF020, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    minimised: $(Shade)"
-    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x112, [IntPtr]0xF120, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    restored: $(Shade)"; Photo "$a 7 restored"
-    [Made.Up]::PostMessageW($w.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    closed: $(Shade)"
-    Check 'still runs' ($null -ne (Get-Process $a -ErrorAction Ignore))
-    Icon $a 0x202; Photo "$a 8 popup again"; Click 300 300
-    End $a
+. "$PSScriptRoot\sound.ps1"
+# A minute of a soft tone, played by a program that lets Windows choose the output, as most do.
+$rate = 22050; $n = $rate * 90; $wav = 'C:\tone.wav'
+$w = New-Object IO.BinaryWriter([IO.File]::Create($wav))
+$w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36 + $n * 2)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $w.Write(16); $w.Write([int16]1); $w.Write([int16]1); $w.Write($rate); $w.Write($rate * 2); $w.Write([int16]2); $w.Write([int16]16); $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]($n * 2))
+$one = New-Object byte[] ($rate * 2); for ($i = 0; $i -lt $rate; $i++) { $v = [int16](900 * [math]::Sin($i * 0.0570)); [BitConverter]::GetBytes($v).CopyTo($one, $i * 2) }
+1..90 | ForEach-Object { $w.Write($one) }; $w.Close()
+Add-Type -OutputType ConsoleApplication -OutputAssembly C:\follow.exe -TypeDefinition 'class F { static void Main() { new System.Media.SoundPlayer(@"C:\tone.wav").PlaySync(); } }'
+# Once before, so that Windows has it at hand.
+$p = Start-Process C:\follow.exe -PassThru -WindowStyle Hidden; Start-Sleep 4; $p.Kill(); Start-Sleep 1
+foreach ($t in 1, 2) {
+    Start-Process "$PSScriptRoot\tools\own.exe" -ArgumentList 'C:\follow.exe a -- a' -Wait -NoNewWindow -RedirectStandardOutput "$seen\own$t.txt" -RedirectStandardError "$seen\own-wrong.txt"
+    Get-Content "$seen\own$t.txt", "$seen\own-wrong.txt" | ForEach-Object { Say "    $_" }
 }
