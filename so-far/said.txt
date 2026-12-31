@@ -1,0 +1,27 @@
+=== Kit
+    asks: Kit | Close | Stash: Passwords | Swap: Steam accounts | Charge: Battery | Mixer: Sound | Clips: Copied things | Scenes: Play, Work, Night | Tidy: Drives, clean up | Snap: Screenshots | Start with Windows | Coming from another PC? | Get 6 apps
+    shade: Shade 1573438 visible True rect 177,57,1103,703
+WRONG Just tell me can be pressed
+    after Just tell me: Kit | Close | Stash: Passwords | Swap: Steam accounts | Charge: Battery | Mixer: Sound | Clips: Copied things | Scenes: Play, Work, Night | Tidy: Drives, clean up | Snap: Screenshots | Start with Windows | Coming from another PC? | Get 6 apps
+    clicked away: in front is Kit, Shade 1573438 visible True rect 177,57,1103,703
+ok    it does not ask again
+    closed: Shade 1573438 visible True rect 177,57,1103,703
+    settings: Shade 1638974 visible True rect 177,57,1103,703
+    about: Kit | Apps | Backup | Settings | About | Close | Tell me about new versions
+    window 210,90,1070,670
+    dragged: Shade 1638974 visible True rect -3,-17,923,629
+    other desktop: Shade 1638974 visible False rect -3,-17,923,629
+    back: Shade 1638974 visible True rect -3,-17,923,629
+    own memory 14.6 MB, busy 0 s of 5
+    minimised: Shade 1638974 visible False rect -3,-17,923,629
+    restored: Shade 1638974 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
+=== Stash
+    asks: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Automatically | Just tell me | No | Codes | Passwords | Settings | Add a password | Import | Add a code
+    shade: Shade 1704510 visible True rect 935,383,1305,785
+ok    No can be pressed
+    after No: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Codes | Passwords | Settings | Add a password | Import | Add a code
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
