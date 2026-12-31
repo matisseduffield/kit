@@ -1,0 +1,25 @@
+name: Windows 10
+
+# Tries the apps on a Windows 10 (Microsoft's own trial) that's thrown away afterwards. Not part of any app.
+on:
+  push:
+    branches: [windows-10]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-10
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash run.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
