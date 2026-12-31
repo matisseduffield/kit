@@ -1,0 +1,8 @@
+Windows 10 Enterprise LTSC 2021 Evaluation 21H2 build 19044.1288
+graphics: Red Hat VirtIO GPU DOD controller 1280x800
+sound: USB Audio Device OK
+sound: High Definition Audio Device OK
+NotifyIconSettings there: False
+=== Charge
+ok    runs
+    there: Charge | Mouse: Mouse Not found | Headset: Headset Not found | Look again
