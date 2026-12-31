@@ -31,3 +31,6 @@ WRONG its file is there
     nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
 === Swap
     there: 
+    there: 
+WRONG its file is there
+    wrong: 
