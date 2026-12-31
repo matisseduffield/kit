@@ -9,3 +9,9 @@
     menu: Stash | Open Stash | Quit Stash
 === Swap
     in front: Swap
+    there: Swap | Automatically | Just tell me | No | Add account
+    file backups 1
+    file accounts.dat 1100
+    file accounts latest.dat 1100
+    in front: Swap
+    wrong: Swap | Automatically | Just tell me | No | Unlock
