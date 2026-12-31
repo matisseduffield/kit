@@ -6,3 +6,19 @@ NotifyIconSettings there: False
 === Charge
 ok    runs
     there: Charge | Mouse: Mouse Not found | Headset: Headset Not found | Look again
+    there: Charge | Mouse: Mouse Not found | Headset: Headset Not found | Look again
+    there: Charge | Settings | Start with Windows | Quit Charge
+    there: Charge | Devices | Taskbar icon | Messages | General | About | Close | Mouse: Mouse Not found | Headset: Headset Not found | Look again | Always show the time left | Something missing? Tell us
+    own memory 11.9 MB, busy 0 s of 5
+=== Clips
+ok    runs
+    there: Clips | All | Text | Links | Images | Files | Settings | Add an example
+    there: Clips | All | Text | Links | Images | Files | Settings | Add an example
+    there: Clips | Pause | Clear history | Settings | Start with Windows | Quit Clips
+    there: Clips | Copies | General | History | Privacy | About | Close | Short | Normal | Tall | Open with Windows + V | Start with Windows | Sounds | Reset settings | When I pick a copy Paste it | When I pick a copy Copy it | Open at Text cursor | Open at Taskbar | Open at Mouse
+    own memory 11.2 MB, busy 0 s of 5
+=== Kit
+ok    runs
+    there: Kit | Close | Stash: Passwords | Swap: Steam accounts | Charge: Battery | Mixer: Sound | Clips: Copied things | Scenes: Play, Work, Night | Tidy: Drives, clean up | Snap: Screenshots | Start with Windows | Coming from another PC? | Get 8 apps
+    there: 
+    there: Kit | Copy now | Open Kit | Settings | Start with Windows | Quit Kit
