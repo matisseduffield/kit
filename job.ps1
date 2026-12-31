@@ -1,25 +1,12 @@
 . "$PSScriptRoot\lib.ps1"
-. "$PSScriptRoot\probe.ps1"
-Add-Type -Namespace Real -Name Board -MemberDefinition '[DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint a, uint b); [DllImport("user32.dll")] public static extern short VkKeyScanW(char c); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint p);'
-# As a keyboard sends it: every key with its own place on the board, down and up.
-function Key($k) { $s = [Real.Board]::MapVirtualKeyW($k, 0); [Made.Up]::keybd_event($k, $s, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 30; [Made.Up]::keybd_event($k, $s, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
-function Hand($words) { foreach ($c in $words.ToCharArray()) { Key ([Real.Board]::VkKeyScanW($c) -band 255) } }
-function Front { $p = 0; [Real.Board]::GetWindowThreadProcessId([Real.Board]::GetForegroundWindow(), [ref]$p) | Out-Null; (Get-Process -Id $p -ErrorAction Ignore).ProcessName }
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
-foreach ($a in 'Stash', 'Swap') {
-    Say "=== $a"
-    $file = "$env:APPDATA\$a\$(if ($a -eq 'Stash') { 'vault.dat' } else { 'accounts.dat' })"
-    Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore
-    Begin $a 5; Say "    in front: $(Front)"
-    if ((Front) -ne $a) { Icon $a 0x202; Say "    after a click on its icon: $(Front)" }
-    Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed once"; Key 13; Start-Sleep 1
-    Hand 'made up for this test'; Start-Sleep 1; Photo "$a typed twice"; Key 13; Start-Sleep 5
-    Photo "$a chosen"; Say "    there: $(Names $a)"
-    Get-ChildItem "$env:APPDATA\$a" -Recurse -ErrorAction Ignore | ForEach-Object { Say "    file $($_.Name) $($_.Length)" }
-    End $a; Begin $a 5; Say "    in front: $(Front)"
-    if ((Front) -ne $a) { Icon $a 0x202; Say "    after a click on its icon: $(Front)" }
-    Photo "$a locked"
-    Hand 'wrong one'; Key 13; Start-Sleep 5; Photo "$a wrong"; Say "    wrong: $(Names $a)"
-    Hand 'made up for this test'; Key 13; Start-Sleep 5; Photo "$a unlocked"; Say "    right: $(Names $a)"
-    End $a
-}
+. "$PSScriptRoot\sound.ps1"
+# A minute of a soft tone, played by a program that lets Windows choose the output, as most do.
+$rate = 22050; $n = $rate * 90; $wav = 'C:\tone.wav'
+$w = New-Object IO.BinaryWriter([IO.File]::Create($wav))
+$w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36 + $n * 2)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $w.Write(16); $w.Write([int16]1); $w.Write([int16]1); $w.Write($rate); $w.Write($rate * 2); $w.Write([int16]2); $w.Write([int16]16); $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]($n * 2))
+$one = New-Object byte[] ($rate * 2); for ($i = 0; $i -lt $rate; $i++) { $v = [int16](900 * [math]::Sin($i * 0.0570)); [BitConverter]::GetBytes($v).CopyTo($one, $i * 2) }
+1..90 | ForEach-Object { $w.Write($one) }; $w.Close()
+$ps = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+$play = "-NoProfile -Command `"(New-Object Media.SoundPlayer '$wav').PlaySync()`""
+Start-Process "$PSScriptRoot\tools\own.exe" -ArgumentList "$ps $play -- $play" -Wait -NoNewWindow -RedirectStandardOutput "$seen\own.txt" -RedirectStandardError "$seen\own-wrong.txt"
+Get-Content "$seen\own.txt", "$seen\own-wrong.txt" | ForEach-Object { Say "    $_" }
