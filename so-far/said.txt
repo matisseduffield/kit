@@ -1,9 +1,10 @@
-=== Tidy
-    asks: Tidy | Automatically | Just tell me | No | C: | Clean up | Startup | Find | Backup
-    shade: Shade 0 visible False rect 0,0,0,0
-ok    Just tell me can be pressed
-    after Just tell me: Tidy | C: | Clean up | Startup | Find | Backup
-    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
-ok    it does not ask again
-    closed: Shade 0 visible False rect 0,0,0,0
-    settings: Shade 2032088 visible True rect 177,57,1103,703
+=== Scenes switches the sound
+    there: Scenes | Play | Work | Night | New scene | General | About | Close | Sound and apps | Screens | Headset | Speakers | Leave alone | Add to Opens | Add to Closes | Shortcut: Off | Microphone: Leave alone | At a set time | When an app starts: Off | Volume | Picture | Duplicate | Remove | Switch to Night | Rename
+    pressed: True
+    there: Scenes | Play | Work | Night | New scene | General | About | Close | Sound and apps | Screens | Headset | Speakers | Leave alone | Add to Opens | Add to Closes | Shortcut: Off | Microphone: Leave alone | At a set time | When an app starts: Off | Volume | Picture | Duplicate | Remove | Switch to Night | Rename
+    before: Speakers (High Definition Audio Device) 67% muted 1
+    pressed: True
+    after: Speakers (High Definition Audio Device) 67% muted 1
+=== Tidy finds pages that Windows 10 calls something else
+    nothing to press called Find. There is: 
+    hdr: 
