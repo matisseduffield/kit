@@ -1,13 +1,20 @@
-=== Stash
-    asks: 
-    shade: Shade 0 visible False rect 0,0,0,0
-WRONG Just tell me can be pressed
-    after Just tell me: 
-ok    it does not ask again
-    closed: Shade 787116 visible True rect 115,409,485,785
-    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
-    settings: Shade 787116 visible True rect 115,606,485,785
-    window 148,639,452,752
-    dragged: Shade 0 visible False rect 0,0,0,0
-    other desktop: Shade 0 visible False rect 0,0,0,0
-    back: Shade 0 visible False rect 0,0,0,0
+    the rest plays on Some("High Definition Audio Device")
+    
+    ONE THAT FOLLOWS
+    at first: own None, plays with the rest, late false, volume 37, refused false
+    given Audio Device: own Some("Audio Device"), plays with the rest, late true, volume 37, refused false
+    given High Definition Audio Device: own Some("High Definition Audio Device"), plays with the rest, late false, volume 37, refused false
+    given back: own None, plays with the rest, late false, volume 37, refused false
+    
+    ONE THAT STAYS
+    at first: own None, plays with the rest, late false, volume 37, refused false
+    a second later: own Some("Audio Device"), plays with the rest, late false, volume 37, refused false
+    a while later: own Some("Audio Device"), plays with the rest, late true, volume 37, refused false
+    started again: own Some("Audio Device"), plays with the rest, late false, volume 37, refused false
+    
+    SWITCHED OFF WHILE IT DOESN'T RUN
+    undone []
+    started again: own None, plays with the rest, late false, volume 37, refused false
+    undone ["follow.exe"]
+    switched on: own None, plays with the rest, late false, volume 37, refused false
+    at the end: own None, plays with the rest, late false, volume 37, refused false
