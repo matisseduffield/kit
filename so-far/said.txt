@@ -8,3 +8,6 @@
 === Tidy finds pages that Windows 10 calls something else
     nothing to press called Find. There is: 
     hdr: 
+    hdr opened Windows' settings: False
+    camera: Tidy | Clear what's typed | Camera | Camera Roll | Camera privacy | Cameras
+    camera opened Windows' settings: False
