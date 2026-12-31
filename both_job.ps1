@@ -2,6 +2,13 @@
 . "$PSScriptRoot\probe.ps1"
 $apps = "$PSScriptRoot\exes"; $at = 'C:\both'; $n = 0
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+Add-Type -Namespace Real -Name Board -MemberDefinition '[DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint a, uint b); [DllImport("user32.dll")] public static extern short VkKeyScanW(char c); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint p);'
+# As a keyboard sends it: every key with its own place on the board, down and up.
+function Key($k) { $s = [Real.Board]::MapVirtualKeyW($k, 0); [Made.Up]::keybd_event($k, $s, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 30; [Made.Up]::keybd_event($k, $s, 2, [IntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+function Hand($words) { foreach ($c in $words.ToCharArray()) { Key ([Real.Board]::VkKeyScanW($c) -band 255) } }
+function Front { $p = 0; [Real.Board]::GetWindowThreadProcessId([Real.Board]::GetForegroundWindow(), [ref]$p) | Out-Null; (Get-Process -Id $p -ErrorAction Ignore).ProcessName }
+function Open($a) { if ((Front) -ne $a) { Icon $a 0x202 } }
+function Away { Click 300 300 }
 function Shade { [Tray]::Win('Shade') }
 function Drag($x, $y, $a, $b) {
     [Made.Up]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 300
@@ -14,14 +21,15 @@ foreach ($a in (Get-ChildItem $apps\*.exe).BaseName) {
     Get-Process $a -ErrorAction Ignore | Stop-Process -Force
     # From nothing, so that it asks.
     Remove-Item "$env:APPDATA\$a" -Recurse -ErrorAction Ignore
-    Begin $a 5; if ((Names $a) -notmatch 'Automatically') { Icon $a 0x202 }
+    Begin $a 5; Open $a; Photo "$a 1 first"
+    if ($a -in 'Stash', 'Swap') { foreach ($i in 1, 2) { Hand 'made up for this test'; Key 13; Start-Sleep 1 }; Start-Sleep 4; Open $a }
     Photo "$a 1 asks"; Say "    asks: $(Names $a)"; Say "    shade: $(Shade)"
     $which = @('Just tell me', 'No', 'Automatically')[$n++ % 3]
     Check "$which can be pressed" (Press $a $which)
     Photo "$a 2 answered with $which"; Say "    after ${which}: $(Names $a)"
-    Letters '{ESC}'; Click 300 300; Icon $a 0x202; Photo "$a 2 opened again"
+    Away; Say "    clicked away: in front is $(Front), $(Shade)"; Open $a; Photo "$a 2 opened again"
     Check 'it does not ask again' ((Names $a) -notmatch 'Automatically')
-    Letters '{ESC}'; Click 300 300; Say "    closed: $(Shade)"
+    Away; Say "    closed: $(Shade)"
     Icon $a 0x205; Photo "$a 3 menu"
     if (-not (Press $a 'Settings')) { Say "    $none"; if ($a -eq 'Tidy') { Press $a 'Open Tidy' } }
     Start-Sleep 1; Photo "$a 4 settings"; Say "    settings: $(Shade)"
@@ -36,6 +44,6 @@ foreach ($a in (Get-ChildItem $apps\*.exe).BaseName) {
     [Made.Up]::PostMessageW($w.MainWindowHandle, 0x112, [IntPtr]0xF120, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    restored: $(Shade)"; Photo "$a 7 restored"
     [Made.Up]::PostMessageW($w.MainWindowHandle, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Start-Sleep 1; Say "    closed: $(Shade)"
     Check 'still runs' ($null -ne (Get-Process $a -ErrorAction Ignore))
-    Icon $a 0x202; Photo "$a 8 popup again"; Click 300 300
+    Away; Open $a; Photo "$a 8 popup again"; Away; Say "    closed: $(Shade)"
     End $a
 }
