@@ -1,3 +1,9 @@
 === Stash
     in front: Stash
     Keep codes unlocked on this PC pressed: True
+    there: Stash | Automatically | Just tell me | No | Codes | Passwords | Settings | Add a password | Import | Add a code
+    file backups 1
+    file vault.dat 2168
+    file vault latest.dat 2168
+    in front: Stash
+    wrong: Stash | Automatically | Just tell me | No | Unlock | Use an earlier copy. | Keep codes unlocked on this PC
