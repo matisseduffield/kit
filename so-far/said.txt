@@ -1,32 +1,4 @@
-=== Snap
-    popup: Shade 0 visible False rect 0,0,0,0
-    closed: Shade 0 visible False rect 0,0,0,0
-    settings: Shade 459326 visible True rect 177,57,1103,703
-    window 210,90,1070,670
-    dragged: Shade 459326 visible True rect -3,-17,923,629
-    other desktop: Shade 459326 visible False rect -3,-17,923,629
-    back: Shade 459326 visible True rect -3,-17,923,629
-    own memory 18.4 MB, busy 0 s of 5
-    minimised: Shade 459326 visible False rect -3,-17,923,629
-    restored: Shade 459326 visible True rect -3,-17,923,629
-    closed: Shade 0 visible False rect 0,0,0,0
-ok    still runs
 === Stash
-    popup: Shade 0 visible False rect 0,0,0,0
-    closed: Shade 0 visible False rect 0,0,0,0
-    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
-    settings: Shade 1901298 visible True rect 115,606,485,785
-    window 148,639,452,752
-    dragged: Shade 0 visible False rect 0,0,0,0
-    other desktop: Shade 0 visible False rect 0,0,0,0
-    back: Shade 0 visible False rect 0,0,0,0
-    own memory 9.1 MB, busy 0 s of 5
-    minimised: Shade 0 visible False rect 0,0,0,0
-    restored: Shade 0 visible False rect 0,0,0,0
-    closed: Shade 0 visible False rect 0,0,0,0
-ok    still runs
-=== Swap
-    popup: Shade 0 visible False rect 0,0,0,0
-    closed: Shade 0 visible False rect 0,0,0,0
-    settings: Shade 459504 visible True rect 177,57,1103,703
-    window 210,90,1070,670
+    there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Start | I have a backup
+    there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Use at least 8 characters. | Start | I have a backup
+WRONG its file is there
