@@ -1,5 +1,6 @@
 //! What only Windows can do: the icon on the bar, placing the popup over it, starting along with Windows, a quiet message.
 
+use crate::shade;
 use crate::{
     look::ROOM,
     taskbar::{self, Screen},
@@ -207,6 +208,11 @@ unsafe extern "system" fn all_of_it(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
             Window(hwnd as isize).unminimise();
             DefSubclassProc(hwnd, message, w, l)
         },
+        WM_WINDOWPOSCHANGED => unsafe {
+            let answer = DefSubclassProc(hwnd, message, w, l);
+            shade::follow(hwnd);
+            answer
+        },
         // Minus one: take note, but draw nothing.
         WM_NCACTIVATE => unsafe { DefSubclassProc(hwnd, message, w, -1) },
         _ => unsafe { DefSubclassProc(hwnd, message, w, l) },
@@ -395,8 +401,7 @@ impl Window {
     }
 
     fn round(self, on: bool) {
-        let corner = if on { DWMWCP_ROUND } else { DWMWCP_DONOTROUND };
-        unsafe { DwmSetWindowAttribute(self.hwnd(), DWMWA_WINDOW_CORNER_PREFERENCE as u32, (&raw const corner).cast(), 4) };
+        shade::round(self.hwnd(), on);
     }
 
     /// Gives the settings their size, at first in the middle of the screen the popup is on. After that they stay where they were
@@ -511,6 +516,13 @@ pub fn anchor() -> Option<(i32, i32)> {
 
 pub fn set_anchor(at: Option<(i32, i32)>) {
     *ANCHOR.lock().unwrap() = at;
+}
+
+/// The same as `free_height`, and whether the popup hangs down from a bar along the top.
+pub fn room() -> (i32, bool) {
+    let screen = here();
+    let aim = screen.aim(None, anchor());
+    (screen.free(&aim), aim.hangs)
 }
 
 /// How high the popup can be without covering the bar or leaving the screen, in the screen's own dots and without its shadow.
@@ -930,7 +942,7 @@ fn tip(hwnd: HWND, check: usize) {
     if !HAS_ICON.load(Relaxed) || QUIET.load(Relaxed) && check + 1 < CHECKS.len() {
         return;
     }
-    let Some((title, text)) = taskbar::tip(name(), &data_folder()) else { return };
+    let Some((title, text)) = taskbar::tip(name(), &data_folder(), hwnd) else { return };
     let mut entry = entry(hwnd);
     entry.uFlags = NIF_INFO;
     entry.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME;
