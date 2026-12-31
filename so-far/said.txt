@@ -5,3 +5,12 @@
     file this-pc.key 262
     file vault.dat 2168
     file vault latest.dat 2168
+    in front: Stash
+    wrong: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Codes | Passwords | Settings | Add a password | Import | Add a code
+    right: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Codes | Passwords | Settings | Add a password | Import | Add a code
+=== Swap
+    in front: Swap
+    there: Swap | Add account
+    file backups 1
+    file accounts.dat 1100
+    file accounts latest.dat 1100
