@@ -12,7 +12,7 @@ here=$PWD; url=https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY
 mkdir $W/seen $W/jobs
 git -C $W/seen init -q -b windows-10-seen-$VERSION; git -C $W/jobs init -q
 pushed() { cd $W/seen; date -u > when; git add -A; git commit -q -m "Seen"; git push -q -f "$url" windows-10-seen-$VERSION; }
-docker run -d --name windows -e VERSION=$VERSION -e RAM_SIZE=8G -e CPU_CORES=4 -e DISK_SIZE=50G -e AUDIO=Y -e WIDTH=1920 -e HEIGHT=1080 -p 8006:8006 -p 5900:5900 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -v $W/storage:/storage -v $W/shared:/shared -v $here/oem:/oem docker.io/dockurr/windows
+docker run -d --name windows -e VERSION=$VERSION -e RAM_SIZE=8G -e CPU_CORES=4 -e DISK_SIZE=50G -e AUDIO=N -e ARGUMENTS="-audiodev none,id=quiet -device intel-hda -device hda-output,audiodev=quiet -device usb-audio,audiodev=quiet" -e WIDTH=1920 -e HEIGHT=1080 -p 8006:8006 -p 5900:5900 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -v $W/storage:/storage -v $W/shared:/shared -v $here/oem:/oem docker.io/dockurr/windows
 pipx install vncdotool >/dev/null 2>&1; export PATH=$PATH:$HOME/.local/bin
 last=none; beat=0; end=$((SECONDS + 19800))
 while [ $SECONDS -lt $end ]; do
@@ -30,7 +30,7 @@ while [ $SECONDS -lt $end ]; do
   [ -d $W/shared/so-far ] && { rm -rf $W/seen/so-far; cp -r $W/shared/so-far $W/seen/; }
   if [ $SECONDS -gt $beat ]; then
     beat=$((SECONDS + 60)); timeout 20 vncdo -s 127.0.0.1::5900 capture $W/seen/now.png >/dev/null 2>&1
-    docker logs --tail 30 windows > $W/seen/container.txt 2>&1; ls $W/shared/out > $W/seen/out.txt; tail -3 $W/shared/alive.txt >> $W/seen/out.txt 2>/dev/null; docker top windows | grep -c qemu >> $W/seen/out.txt; free -m >> $W/seen/out.txt; (echo info status; sleep 1) | docker exec -i windows nc -q1 localhost 7100 2>/dev/null | tr -d '\r' | grep -a status: >> $W/seen/out.txt; docker exec windows sh -c 'ps aux | grep [q]emu-system | cut -c1-3000' > $W/seen/qemu.txt 2>&1; df -h $W >> $W/seen/out.txt; pushed
+    docker logs --tail 30 windows > $W/seen/container.txt 2>&1; ls $W/shared/out > $W/seen/out.txt; tail -3 $W/shared/alive.txt >> $W/seen/out.txt 2>/dev/null; docker top windows | grep -c qemu >> $W/seen/out.txt; free -m >> $W/seen/out.txt; (echo info status; sleep 1) | docker exec -i windows nc -U -q1 /run/shm/monitor.sock 2>&1 | tr -d '\r' | grep -a status: >> $W/seen/out.txt; docker exec windows sh -c 'ps aux | grep [q]emu-system | cut -c1-3000' > $W/seen/qemu.txt 2>&1; df -h $W >> $W/seen/out.txt; pushed
   fi
   sleep 5
 done
