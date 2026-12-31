@@ -39,3 +39,26 @@ ok    runs
     there: Scenes | Play | Work | Night | New scene | General | About | Close | Sound and apps | Screens | Headset | Speakers | Leave alone | Add to Opens | Add to Closes | Shortcut: Off | Microphone: Leave alone | At a set time | When an app starts: Off | Volume | Remove Xbox from Opens | Picture | Duplicate | Remove | Switch to Play | Rename
     own memory 15.5 MB, busy 0 s of 5
 === Snap
+ok    runs
+    there: Snap | Settings | All shots | Area | Window | Screen | Scrolling | Video | GIF | Text | Colour | Clipboard | Folder | Both | Ask me
+    there: Snap | Settings | All shots | Area | Window | Screen | Scrolling | Video | GIF | Text | Colour | Clipboard | Folder | Both | Ask me
+    there: Snap | All screens | Same area again | Pick a colour | Shots | Open folder | Settings | Start with Windows | Quit Snap
+    there: Snap | Shots | Taking a shot | Recording | After a shot | Link to share | Files | Keys | General | About | Close | Magnifying glass | Lines across the screen | Position and size | Darken the rest Off | Darken the rest 10% | Darken the rest 20% | Darken the rest 40% | Darken the rest 60% | Take it when I let go | Pick a window by pointing at it | Wait before Off | Wait before 1 s | Wait before 3 s | Wait before 5 s | Wait before 10 s | Pointer in the shot | Hide Stash and Swap | Bar at the top | Names on the bar | Short help at the bottom Off | Short help at the bottom First few shots | Short help at the bottom Always | Steps count in 1, 2, 3 | Steps count in A, B, C | Start over | Square magnifying glass | Dots in the glass 9 | Dots in the glass 15 | Dots in the glass 21 | Dots in the glass 31 | Stay on one screen | Fixed size Off | Fixed size 1080p | Fixed size 720p | Fixed size Square
+    own memory 14.3 MB, busy 0 s of 5
+=== Stash
+ok    runs
+    there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Start | I have a backup
+    there: 
+    there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
+    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
+    own memory 7.9 MB, busy 0 s of 5
+=== Swap
+ok    runs
+    there: Swap | Done
+    there: Swap | Done
+    there: Swap | Add account | Appear offline | Settings | Start with Windows | Quit Swap
+    there: Swap | Done | Close
+    own memory 10 MB, busy 0 s of 5
+=== Tidy
+ok    runs
+    there: Tidy | C: | Clean up | Startup | Find | Backup
