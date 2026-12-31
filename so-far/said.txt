@@ -55,3 +55,8 @@ ok    runs
 === Swap
 ok    runs
     there: Swap | Done
+    there: Swap | Done
+    there: Swap | Add account | Appear offline | Settings | Start with Windows | Quit Swap
+    there: Swap | Done | Close
+    own memory 9.9 MB, busy 0 s of 5
+=== Tidy
