@@ -1,2 +1,15 @@
 === Snap
 WRONG takes the screen
+WRONG the picture is there
+    there: Snap | The shot | Draw | Copy | Copy text | Pin | Show in folder
+    pictures: 1; picture on the clipboard: True
+ok    reads text
+    read: Table for four at seven
+The good camera and sunscreen
+Train leaves platform nine at noon
+ok    starts a Video
+    there: Snap | Pause | Leave the PC's sound out | Throw it away | Stop
+    pressed Stop
+    there: 
+ok    starts a GIF
+    there: Snap | Pause | Throw it away | Stop
