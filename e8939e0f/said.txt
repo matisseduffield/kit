@@ -1,0 +1,60 @@
+=== Mixer
+    asks: Mixer | Output: High Definition Audio Device Muted | Unmute the sound | Input: None | Unmute All sound | All sound | Automatically | Just tell me | No
+    shade: Shade 0 visible False rect 0,0,0,0
+ok    Just tell me can be pressed
+    after Just tell me: Mixer | Output: High Definition Audio Device Muted | Unmute the sound | Input: None | Unmute All sound | All sound
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 983714 visible True rect 177,57,1103,703
+    about: Mixer | Devices | Apps | Popup | General | About | Close | Files | Tell me about new versions | Update automatically
+    window 210,90,1070,670
+    dragged: Shade 983714 visible True rect -3,-17,923,629
+    other desktop: Shade 983714 visible False rect -3,-17,923,629
+    back: Shade 983714 visible True rect -3,-17,923,629
+    own memory 16 MB, busy 0 s of 5
+    minimised: Shade 983714 visible False rect -3,-17,923,629
+    restored: Shade 983714 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
+=== Stash
+    asks: Stash | Automatically | Just tell me | No | Codes | Passwords | Settings | Add a password | Import | Add a code
+    shade: Shade 1049250 visible True rect 935,383,1305,785
+ok    No can be pressed
+    after No: Stash | Codes | Passwords | Settings | Add a password | Import | Add a code
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 1114224 visible True rect 177,57,1103,703
+    about: Stash | Passwords | Codes | Groups | General | Popup | Security | Backup | Phone | About | Close settings | Tell me about new versions | Update automatically | Keys in the popup | Files | Stash never sends what you keep here. The logos come from Dashboard Icons, SVG Logos and Simple Icons, and belong to their companies.
+    window 210,90,1070,670
+    dragged: Shade 1114224 visible True rect -3,-17,923,629
+    other desktop: Shade 1114224 visible False rect -3,-17,923,629
+    back: Shade 1114224 visible True rect -3,-17,923,629
+    own memory 14 MB, busy 0 s of 5
+    minimised: Shade 1114224 visible False rect -3,-17,923,629
+    restored: Shade 1114224 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
+=== Swap
+    asks: Swap | Automatically | Just tell me | No | Add account
+    shade: Shade 0 visible False rect 0,0,0,0
+ok    Automatically can be pressed
+    after Automatically: Swap | Add account
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 1245296 visible True rect 177,57,1103,703
+    about: Swap | Accounts | Confirmations | Switching | General | Security | About | Close | Tell me about new versions | Update automatically | Files
+    window 210,90,1070,670
+    dragged: Shade 1245296 visible True rect -3,-17,923,629
+    other desktop: Shade 1245296 visible False rect -3,-17,923,629
+    back: Shade 1245296 visible True rect -3,-17,923,629
+    own memory 13.5 MB, busy 0 s of 5
+    minimised: Shade 1245296 visible False rect -3,-17,923,629
+    restored: Shade 1245296 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
