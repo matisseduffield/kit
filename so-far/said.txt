@@ -23,3 +23,19 @@ ok    runs
     there: Kit | Keep them safe | Stash | Swap | Charge | Mixer | Clips | Scenes | Tidy | Snap | All apps
     there: Kit | Copy now | Open Kit | Settings | Start with Windows | Quit Kit
     there: Kit | Apps | Backup | Settings | About | Close | Start with Windows | Open on Apps | Open on Backup | Sounds Off | Sounds Soft | Sounds Normal | Animations | Copies go to: Choose | Copy the apps By hand | Copy the apps Every hour | Copy the apps Every day | Keep older copies for 1 month | Keep older copies for 3 months | Keep older copies for 1 year | Keep older copies for Always | Tell me when copying stops | Show | Show | Change | Automatic updates | Look for new ones every day | Reset settings
+    own memory 13.4 MB, busy 0.11 s of 5
+=== Mixer
+ok    runs
+    there: 
+    there: Mixer | Output: Audio Device Speakers | Mute the sound | Input: None | Mute All sound | All sound
+    there: Mixer | Settings | Windows sound settings | Quit Mixer
+    there: Mixer | Devices | Apps | Popup | General | About | Close | Favourite 1: Choose | Favourite 2: High Definition Audio Device | Swap now | Windows sound settings | High Definition Audio Device Speakers | Audio Device Speakers
+    own memory 12.5 MB, busy 0.06 s of 5
+=== Scenes
+ok    runs
+    there: Scenes | Play | Work | Night
+    there: Scenes | Play | Work | Night
+    there: Scenes | Settings | New scene | Start with Windows | Quit Scenes
+    there: Scenes | Play | Work | Night | New scene | General | About | Close | Sound and apps | Screens | Headset | Speakers | Leave alone | Add to Opens | Add to Closes | Shortcut: Off | Microphone: Leave alone | At a set time | When an app starts: Off | Volume | Remove Xbox from Opens | Picture | Duplicate | Remove | Switch to Play | Rename
+    own memory 15.5 MB, busy 0 s of 5
+=== Snap
