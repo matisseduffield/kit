@@ -1,2 +1,12 @@
 === Scenes switches the sound
     general: Scenes | Play | Work | Night | New scene | General | About | Close | Headset | Speakers | Start with Windows | Details on cards | Animations | Sounds | Ask before closing apps | Wait for apps to close 5 s | Wait for apps to close 8 s | Wait for apps to close 15 s | Wait for apps to close 30 s | Message when it's automatic | Save scenes to a file | Load scenes from a file | Original scenes
+    row  pressed: False
+    list: Scenes | Play | Work | Night | New scene | General | About | Close | Headset | Speakers | Start with Windows | Details on cards | Animations | Sounds | Ask before closing apps | Wait for apps to close 5 s | Wait for apps to close 8 s | Wait for apps to close 15 s | Wait for apps to close 30 s | Message when it's automatic | Save scenes to a file | Load scenes from a file | Original scenes
+    device  pressed: False
+    there: Scenes | Play | Work | Night | New scene | General | About | Close | Sound and apps | Screens | Headset | Speakers | Leave alone | Add to Opens | Add to Closes | Shortcut: Off | Microphone: Leave alone | At a set time | When an app starts: Off | Volume | Picture | Duplicate | Remove | Switch to Night | Rename
+    pressed: True
+    there: Scenes | Play | Work | Night | New scene | General | About | Close | Sound and apps | Screens | Headset | Speakers | Leave alone | Add to Opens | Add to Closes | Shortcut: Off | Microphone: Leave alone | At a set time | When an app starts: Off | Volume | Picture | Duplicate | Remove | Switch to Night | Rename
+    before: Speakers (High Definition Audio Device) 67% muted 1
+    pressed: True
+    after: Speakers (High Definition Audio Device) 67% muted 1
+=== Tidy finds pages that Windows 10 calls something else
