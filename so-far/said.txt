@@ -7,3 +7,31 @@ ok    Just tell me can be pressed
 ok    it does not ask again
     closed: Shade 0 visible False rect 0,0,0,0
     settings: Shade 918236 visible True rect 177,57,1103,703
+    about: Mixer | Devices | Apps | Popup | General | About | Close | Files | Tell me about new versions | Update automatically
+    window 210,90,1070,670
+    dragged: Shade 918236 visible True rect -3,-17,923,629
+    other desktop: Shade 918236 visible False rect -3,-17,923,629
+    back: Shade 918236 visible True rect -3,-17,923,629
+    own memory 14.6 MB, busy 0 s of 5
+    minimised: Shade 918236 visible False rect -3,-17,923,629
+    restored: Shade 918236 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+    closed: Shade 0 visible False rect 0,0,0,0
+=== Stash
+    asks: Stash | Automatically | Just tell me | No | Codes | Passwords | Settings | Add a password | Import | Add a code
+    shade: Shade 983772 visible True rect 935,383,1305,785
+ok    No can be pressed
+    after No: Stash | Codes | Passwords | Settings | Add a password | Import | Add a code
+    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
+ok    it does not ask again
+    closed: Shade 0 visible False rect 0,0,0,0
+    settings: Shade 1442272 visible True rect 177,57,1103,703
+    about: Stash | Passwords | Codes | Groups | General | Popup | Security | Backup | Phone | About | Close settings | Tell me about new versions | Update automatically | Keys in the popup | Files | Stash never sends what you keep here. The logos come from Dashboard Icons, SVG Logos and Simple Icons, and belong to their companies.
+    window 210,90,1070,670
+    dragged: Shade 1442272 visible True rect -3,-17,923,629
+    other desktop: Shade 1442272 visible False rect -3,-17,923,629
+    back: Shade 1442272 visible True rect -3,-17,923,629
+    own memory 14.3 MB, busy 0 s of 5
+    minimised: Shade 1442272 visible False rect -3,-17,923,629
+    restored: Shade 1442272 visible True rect -3,-17,923,629
