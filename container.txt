@@ -1,0 +1,6 @@
+❯ Starting Windows for Docker v6.06...
+❯ For support visit https://github.com/dockur/windows
+❯ CPU: AMD EPYC 9V45 | RAM: 15/16 GB | DISK: 85 GB (ext4) | KERNEL: 7.0.0-1024-azure
+
+[1;34m❯ [1;36mRequesting Windows 10 Enterprise (Evaluation) from the Microsoft servers...[0m
+[1;34m❯ [1;36mDownloading Windows 10 Enterprise (Evaluation) using a static link...[0m
