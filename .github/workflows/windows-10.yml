@@ -14,6 +14,10 @@ concurrency:
 
 jobs:
   try:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [10e, 10l]
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
@@ -23,3 +27,4 @@ jobs:
       - run: bash run.sh
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
