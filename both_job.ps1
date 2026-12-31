@@ -1,6 +1,6 @@
 . "$PSScriptRoot\lib.ps1"
 . "$PSScriptRoot\probe.ps1"
-$apps = "$PSScriptRoot\exes"; $at = 'C:\both'; $n = 0
+$apps = "$PSScriptRoot\exes"; $at = "C:\$(Split-Path $PSScriptRoot -Leaf)"; $n = 0
 (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 Add-Type -Namespace Real -Name Board -MemberDefinition '[DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint a, uint b); [DllImport("user32.dll")] public static extern short VkKeyScanW(char c); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr w, out uint p);'
 # As a keyboard sends it: every key with its own place on the board, down and up.
