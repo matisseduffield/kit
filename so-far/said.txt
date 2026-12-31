@@ -1,0 +1,19 @@
+=== Kit
+    asks: Kit | Close | Stash: Passwords | Swap: Steam accounts | Charge: Battery | Mixer: Sound | Clips: Copied things | Scenes: Play, Work, Night | Tidy: Drives, clean up | Snap: Screenshots | Start with Windows | Coming from another PC? | Get 6 apps
+    shade: Shade 590464 visible True rect 177,57,1103,703
+WRONG Just tell me can be pressed
+    after Just tell me: Kit | Close | Stash: Passwords | Swap: Steam accounts | Charge: Battery | Mixer: Sound | Clips: Copied things | Scenes: Play, Work, Night | Tidy: Drives, clean up | Snap: Screenshots | Start with Windows | Coming from another PC? | Get 6 apps
+    clicked away: in front is Kit, Shade 590464 visible True rect 177,57,1103,703
+ok    it does not ask again
+    closed: Shade 590464 visible True rect 177,57,1103,703
+    settings: Shade 656000 visible True rect 177,57,1103,703
+    about: Kit | Apps | Backup | Settings | About | Close | Tell me about new versions
+    window 210,90,1070,670
+    dragged: Shade 656000 visible True rect -3,-17,923,629
+    other desktop: Shade 656000 visible False rect -3,-17,923,629
+    back: Shade 656000 visible True rect -3,-17,923,629
+    own memory 14.6 MB, busy 0 s of 5
+    minimised: Shade 656000 visible False rect -3,-17,923,629
+    restored: Shade 656000 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
