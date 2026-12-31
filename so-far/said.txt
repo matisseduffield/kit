@@ -2,3 +2,26 @@
     popup: Shade 0 visible False rect 0,0,0,0
     closed: Shade 0 visible False rect 0,0,0,0
     settings: Shade 197268 visible True rect 177,57,1103,703
+    window 210,90,1070,670
+    dragged: Shade 197268 visible True rect -3,-17,923,629
+    other desktop: Shade 197268 visible False rect -3,-17,923,629
+    back: Shade 197268 visible True rect -3,-17,923,629
+    own memory 17.9 MB, busy 0 s of 5
+    minimised: Shade 197268 visible False rect -3,-17,923,629
+    restored: Shade 197268 visible True rect -3,-17,923,629
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
+=== Stash
+    popup: Shade 0 visible False rect 0,0,0,0
+    closed: Shade 0 visible False rect 0,0,0,0
+    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
+    settings: Shade 458984 visible True rect 115,606,485,785
+    window 148,639,452,752
+    dragged: Shade 0 visible False rect 0,0,0,0
+    other desktop: Shade 0 visible False rect 0,0,0,0
+    back: Shade 0 visible False rect 0,0,0,0
+    own memory 8.8 MB, busy 0 s of 5
+    minimised: Shade 0 visible False rect 0,0,0,0
+    restored: Shade 0 visible False rect 0,0,0,0
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
