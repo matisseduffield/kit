@@ -1,0 +1,18 @@
+=== Stash
+    asks: 
+    shade: Shade 0 visible False rect 0,0,0,0
+WRONG Just tell me can be pressed
+    after Just tell me: 
+ok    it does not ask again
+    closed: Shade 787116 visible True rect 115,409,485,785
+    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
+    settings: Shade 787116 visible True rect 115,606,485,785
+    window 148,639,452,752
+    dragged: Shade 0 visible False rect 0,0,0,0
+    other desktop: Shade 0 visible False rect 0,0,0,0
+    back: Shade 0 visible False rect 0,0,0,0
+    own memory 9.5 MB, busy 0 s of 5
+    minimised: Shade 0 visible False rect 0,0,0,0
+    restored: Shade 0 visible False rect 0,0,0,0
+    closed: Shade 0 visible False rect 0,0,0,0
+ok    still runs
