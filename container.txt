@@ -1,18 +1,3 @@
-❯ For support visit https://github.com/dockur/windows
-❯ CPU: AMD EPYC 7763 | RAM: 15/16 GB | DISK: 85 GB (ext4) | KERNEL: 7.0.0-1024-azure
-
-[1;34m❯ [1;36mRequesting Windows 10 LTSC (Evaluation) from the Microsoft servers...[0m
-[1;34m❯ [1;36mDownloading Windows 10 LTSC (Evaluation) using a static link...[0m
-10% → 20% → 30% → 40% → 50% → 60% → 70% → 80% → 90% → 100%
-[1;34m❯ [1;36mCreating overlay image...[0m
-[1;34m❯ [1;36mAdding drivers to image...[0m
-[1;34m❯ [1;36mAdding OEM files to image...[0m
-[1;34m❯ [1;36mAdding win10x64-ltsc-eval.xml for automatic installation...[0m
-[1;34m❯ [1;36mWriting overlay image...[0m
-[1;34m❯ [1;36mCreating a 50 GB growable disk image in raw format...[0m
-
-❯ Host: 172.17.0.2/16 (045d01eb8198)  |  DNS: 168.63.129.16
-❯ Guest: 172.30.0.2 (Windows)  |  Mode: NAT  |  MAC: 02:4B:FE:C9:35:7F
 
 [1;34m❯ [1;36mBooting Windows using QEMU v11.1.1...[0m
 
@@ -28,3 +13,18 @@ BdsDxe: loading Boot0005 "Windows Boot Manager" from HD(1,GPT,DABE4787-21B1-4554
 BdsDxe: starting Boot0005 "Windows Boot Manager" from HD(1,GPT,DABE4787-21B1-4554-8E4D-824ABD45C211,0x800,0x40000)/\EFI\Microsoft\Boot\bootmgfw.efi
 
 ❯ Shutdown completed!
+❯ Starting Windows for Docker v6.06...
+❯ For support visit https://github.com/dockur/windows
+❯ CPU: AMD EPYC 7763 | RAM: 15/16 GB | DISK: 72 GB (ext4) | KERNEL: 7.0.0-1024-azure
+
+
+❯ Host: 172.17.0.2/16 (045d01eb8198)  |  DNS: 168.63.129.16
+❯ Guest: 172.30.0.2 (Windows)  |  Mode: NAT  |  MAC: 02:4B:FE:C9:35:7F
+
+[1;34m❯ [1;36mBooting Windows using QEMU v11.1.1...[0m
+
+BdsDxe: loading Boot0005 "Windows Boot Manager" from HD(1,GPT,DABE4787-21B1-4554-8E4D-824ABD45C211,0x800,0x40000)/\EFI\Microsoft\Boot\bootmgfw.efi
+BdsDxe: starting Boot0005 "Windows Boot Manager" from HD(1,GPT,DABE4787-21B1-4554-8E4D-824ABD45C211,0x800,0x40000)/\EFI\Microsoft\Boot\bootmgfw.efi
+
+[1;34m❯ [1;36mWindows started successfully, visit http://127.0.0.1:8006/ to view the screen...[0m
+
