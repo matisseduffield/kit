@@ -1,0 +1,25 @@
+    outputs: {0.0.0.00000000}.{30a3f746-1d38-47b4-88a6-e212afd1a72a} {0.0.0.00000000}.{c80b9932-a39c-49ab-b2f9-dd9f041c1c22}
+    box: Output / SystemSettings_Audio_OutputList_ComboBox
+    box: Input / SystemSettings_Audio_InputList_ComboBox
+    box: Output / SystemSettings_Audio_Mixer_App0_ComboBox
+    box: Input / SystemSettings_Audio_Mixer_App0_ComboBox
+    box: Output / SystemSettings_Audio_Mixer_App1436_ComboBox
+    box: Input / SystemSettings_Audio_Mixer_App1436_ComboBox
+    item: Speakers (High Definition Audio Device)
+    item: No input devices found
+    item: System sounds
+    item: Default
+    item: Default
+    item: oldone.exe
+    item: Default
+    item: Speakers (Audio Device)
+    item: Speakers (High Definition Audio Device)
+    item: Default
+    before the restart, 1436:
+    on Speakers (Audio Device): program 0 state 0
+    on Speakers (High Definition Audio Device): program 1436 state 1
+    on Speakers (High Definition Audio Device): program 0 state 0
+    the program is 3076, playing:
+    on Speakers (Audio Device): program 0 state 0
+    on Speakers (High Definition Audio Device): program 0 state 0
+    on Speakers (High Definition Audio Device): program 3076 state 1
