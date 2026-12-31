@@ -2,3 +2,10 @@
     there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Start | I have a backup
     there: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Use at least 8 characters. | Start | I have a backup
 WRONG its file is there
+    wrong: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Start | I have a backup
+    right: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Use at least 8 characters. | Start | I have a backup
+    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
+=== Swap
+    there: Swap | Done
+    there: 
+WRONG its file is there
