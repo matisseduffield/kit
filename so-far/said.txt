@@ -20,3 +20,14 @@ ok    starts a GIF
     C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.06.23.mp4 133572
     C:\Users\Docker\Pictures\Snap\2026-12\Snap 2026-12-31 07.06.43.gif 20136
 === Clips
+    there: Clips | All | Text | Links | Images | Files | Settings | Train leaves at noon | Pin | Image, 300 x 180 | Pin | The good camera and sunscreen | Pin
+ok    Windows + V and Enter paste the newest
+=== Stash
+    there: 
+    there: 
+WRONG its file is there
+    wrong: 
+    right: 
+    nothing to press called Settings. There is: Stash | Stash | System Menu Bar | System | Minimize | Maximize | Close | Open Stash | Quit Stash
+=== Swap
+    there: 
