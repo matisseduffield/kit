@@ -1,0 +1,17 @@
+Charge window 655898 said 1 rect 1067,760,1091,800
+Snap window 852458 said 1 rect 1067,760,1091,800
+Clips window 1573488 said 1 rect 1067,760,1091,800
+NotifyIconOverflowWindow 65826 visible False rect 0,0,0,0
+Shell_TrayWnd 65792 visible True rect 0,760,1280,800
+  bar: Start / Start / 0,760,48,40
+  bar: ReBarWindow32 /  / 46,760,1021,40
+  bar: MSTaskSwWClass / Running applications / 48,760,1019,40
+  bar: MSTaskListWClass / Running applications / 48,760,1019,40
+  bar: TrayNotifyWnd /  / 1067,760,213,40
+  bar: Button /  / 1067,760,24,40
+  bar: ToolbarWindow32 / System Promoted Notification Area / 1091,760,24,40
+  bar: SysPager /  / 1115,760,48,40
+  bar: ToolbarWindow32 / User Promoted Notification Area / 1115,760,48,40
+  bar: TrayClockWClass / System Clock, 7:10 AM, ?12/?31/?2026 / 1163,760,64,40
+  bar: TrayButton / Action Center, No new notifications / 1227,760,48,40
+  bar: TrayShowDesktopButtonWClass /  / 1275,760,5,40
