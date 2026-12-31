@@ -1,19 +1,2 @@
-=== Snap
-    asks: Snap | Automatically | Just tell me | No | Settings | All shots | Area | Window | Screen | Scrolling | Video | GIF | Text | Colour | Clipboard | Folder | Both | Ask me
-    shade: Shade 0 visible False rect 0,0,0,0
-ok    Just tell me can be pressed
-    after Just tell me: Snap | Settings | All shots | Area | Window | Screen | Scrolling | Video | GIF | Text | Colour | Clipboard | Folder | Both | Ask me
-    clicked away: in front is explorer, Shade 0 visible False rect 0,0,0,0
-ok    it does not ask again
-    closed: Shade 0 visible False rect 0,0,0,0
-    settings: Shade 2294400 visible True rect 177,57,1103,703
-    about: Snap | Shots | Taking a shot | Recording | After a shot | Link to share | Files | Keys | General | About | Close | Tell me about new versions | Update automatically
-    window 210,90,1070,670
-    dragged: Shade 2294400 visible True rect -3,-17,923,629
-    other desktop: Shade 2294400 visible False rect -3,-17,923,629
-    back: Shade 2294400 visible True rect -3,-17,923,629
-    own memory 16.6 MB, busy 0 s of 5
-    minimised: Shade 2294400 visible False rect -3,-17,923,629
-    restored: Shade 2294400 visible True rect -3,-17,923,629
-    closed: Shade 0 visible False rect 0,0,0,0
-ok    still runs
+=== Scenes switches the sound
+    general: Scenes | Play | Work | Night | New scene | General | About | Close | Headset | Speakers | Start with Windows | Details on cards | Animations | Sounds | Ask before closing apps | Wait for apps to close 5 s | Wait for apps to close 8 s | Wait for apps to close 15 s | Wait for apps to close 30 s | Message when it's automatic | Save scenes to a file | Load scenes from a file | Original scenes
