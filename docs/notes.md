@@ -4,6 +4,7 @@ Gets, updates and backs up the eight small taskbar apps. Windows, Rust, eframe/e
 
 - `src/*.rs` is everything that can be tested without a window: the apps and which of their files are worth a copy (`apps`), copying, thinning out and putting back (`backup`), the names of copies and which can go (`stamp`), what's remembered (`prefs`), writing files so that there's always a whole one (`disk`).
 - `moving.rs` is what lets the copies of Clips and Snap open on another PC, with a password. `strength.rs` says how hard one is to guess, and is Stash's.
+- `sent.rs` reads whether a file has really gone to Google Drive.
 - `machine.rs` is the PC as the app sees it. `win.rs` is the real one, and the only file that starts, stops, gets or removes an app.
 - `smooth.rs` says which Smooth is got, and what it has to be.
 - `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `smooth_page.rs`, `backup_page.rs`, `move_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
@@ -18,6 +19,8 @@ A copy is made every hour if something changed, every day, or only by hand. They
 Kit signs in nowhere. For Google Drive and OneDrive it writes to the folder that Google's or Microsoft's own program keeps in step, so one of those has to be set up on the PC. Another drive, a USB stick or any other folder works too. Nothing is copied until a place was chosen.
 
 All copies of the last two days stay, then one a day for a month, then one a week. After 90 days, or as long as you choose, they go, at most two with each new copy, but the newest three never do. If an app's file is suddenly gone or damaged, there's no new copy and the older ones stay.
+
+**Whether they were sent.** With Google Drive and OneDrive, "Everything is safe" is only said once their program has sent every file of each app's newest copy. Nothing goes online for that. Google's says it beside each file on its drive, as text called `user.drive.itemprotostr`: a file that wasn't sent has a `local-` id, and one that was changed since says `local-content-size` (`src/sent.rs`, seen with version 135 of its program). Google promises nothing about that text, so whatever isn't understood counts as "Can't see if it was sent", never as safe. That's also what it says if Google Drive keeps its files in an ordinary folder instead of a drive of its own. For OneDrive it's what Windows knows of each file. It's asked every few seconds after a copy, then less and less often, and once an hour when all is well. After an hour of waiting it turns orange, and after three days the small card says so.
 
 If the last good copies are three days old because something is in the way, a small card by the clock says so, once. It waits while something fills the screen, takes no keyboard, stays until someone was there to see it, and goes by itself when copying works again. If the PC was switched off before that, it comes again after the next start. It's Kit's own (`popup/src/card.rs`, look in `src/app/card.rs`), as Windows' messages don't pop up on every PC.
 
@@ -89,7 +92,7 @@ Smooth is a taskbar by [other people](https://github.com/fursonek/smooth), under
 
 ## Trying it safely
 
-- `KIT_MADE_UP=1` starts it on a PC that isn't there, `KIT_DIR=<folder>` keeps its settings somewhere else.
+- `KIT_MADE_UP=1` starts it on a PC that isn't there, `KIT_DIR=<folder>` keeps its settings somewhere else, and with `KIT_SENDS_IN=12` sending a copy takes 12 seconds there.
 - `cargo test --workspace` for the tests. `KIT_PICTURES=<folder> cargo test pictures -- --ignored` draws every page.
 - `tests/getting.rs` gets and updates with the real code from a made-up GitHub, `docs/trial.py`. It starts programs and writes to the registry, so only run it on a PC where nothing matters. `tests/smooth.rs` with `docs/smooth.py` does the same with Smooth's real file, and changes the taskbar.
 

@@ -3,6 +3,7 @@
 use super::pictures::Paper;
 use super::*;
 use eframe::egui::{Event as E, RawInput, Shape};
+use kit::sent::Sent;
 use kit::machine::MadeUp;
 use std::fs;
 use kit::smooth;
@@ -304,7 +305,7 @@ fn google_drive_under_another_letter_is_still_the_place() {
     screen.app.copy_if_due();
     screen.settle();
     assert_eq!(screen.app.prefs.place.as_ref().unwrap().path, screen.pc.google());
-    assert!(screen.app.prefs.states[&Tool::Stash] == kit::prefs::State { sure: screen.pc.now + 3600, copies: 2, ..Default::default() });
+    assert!(screen.app.prefs.states[&Tool::Stash] == kit::prefs::State { sure: screen.pc.now + 3600, copies: 2, sent: kit::sent::Sent::Yes, ..Default::default() });
     // A place where nothing of this PC's is yet isn't taken without asking.
     fs::remove_dir_all(screen.pc.google().join(backup::PLACE)).unwrap();
     screen.app.prefs.place = Some(Place { kind: Spot::Google, path: screen.pc.home.join("G/My Drive") });
@@ -1714,4 +1715,110 @@ fn copies_somewhere_else_can_be_pointed_to() {
     assert!(screen.has("Bring it all back?") && screen.has("DESKTOP"), "{:?}", screen.words());
     screen.press("Start fresh");
     assert!(screen.has("Pick your apps"));
+}
+
+// ------------------------------------------------------------ whether the copies were sent
+
+#[test]
+fn its_only_safe_once_it_was_sent() {
+    let mut screen = kept(1.0, 2);
+    *screen.pc.sent.lock().unwrap() = Sent::No;
+    screen.pc.change(Tool::Mixer, 7);
+    screen.open(false);
+    screen.app.copy_all(true);
+    screen.settle();
+    assert!(screen.has("On its way") && screen.has("Sending to Google Drive"), "{:?}", screen.words());
+    assert_eq!(screen.app.next_look(), 3000, "it's asked again in a moment");
+    *screen.pc.sent.lock().unwrap() = Sent::Yes;
+    screen.tell(Event::Due);
+    screen.settle();
+    assert!(screen.has("Everything is safe"), "{:?}", screen.words());
+    assert_eq!(screen.app.next_look(), 50 * 60_000);
+    // It's remembered, but not before the popup is closed.
+    screen.app.close();
+    assert_eq!(Prefs::load(&screen.folder.join("settings.json")).unwrap().states[&Tool::Mixer].sent, Sent::Yes);
+}
+
+#[test]
+fn what_takes_too_long_is_said() {
+    let mut screen = kept(1.0, 2);
+    let due = |screen: &mut Screen, after: u64| {
+        screen.app.frozen = Some(screen.pc.now + after);
+        screen.tell(Event::Due);
+        screen.settle();
+    };
+    *screen.pc.sent.lock().unwrap() = Sent::No;
+    screen.open(false);
+    assert!(screen.has("On its way"), "{:?}", screen.words());
+    due(&mut screen, 2 * 3600);
+    assert!(screen.has("Not in Google Drive yet") && screen.has("Waiting for 2 hours"), "{:?}", screen.words());
+    screen.pc.asleep.store(true, Relaxed);
+    due(&mut screen, 2 * 3600 + 60);
+    assert!(screen.has("Google Drive isn’t running"), "{:?}", screen.words());
+    // Copies are still made, so only this says it.
+    due(&mut screen, 2 * DAY);
+    assert!(!screen.app.prefs.told && card::THERE.with_borrow(Option::is_none));
+    screen.pc.asleep.store(false, Relaxed);
+    due(&mut screen, 4 * DAY);
+    assert_eq!(card::THERE.with_borrow(|said| said.as_ref().map(card::Said::all)).as_deref(), Some("Copies aren’t being sent. Waiting for 4 days."));
+    assert!(screen.app.prefs.told);
+    *screen.pc.sent.lock().unwrap() = Sent::Yes;
+    due(&mut screen, 4 * DAY + 60);
+    assert!(screen.has("Everything is safe") && !screen.app.prefs.told && card::THERE.with_borrow(Option::is_none), "{:?}", screen.words());
+}
+
+#[test]
+fn what_nobody_knows_isnt_called_safe() {
+    let mut screen = kept(1.0, 2);
+    *screen.pc.sent.lock().unwrap() = Sent::Unsure;
+    screen.open(false);
+    assert!(screen.has("Everything is copied") && screen.has("Can’t see if it was sent"), "{:?}", screen.words());
+    assert!(screen.app.next_look() > 60_000, "asking again soon doesn't help");
+    // Without Google's program it's sure that nothing is sent.
+    screen.pc.asleep.store(true, Relaxed);
+    screen.app.frozen = Some(screen.pc.now + 60);
+    screen.open(false);
+    assert!(screen.has("On its way"), "{:?}", screen.words());
+    screen.app.frozen = Some(screen.pc.now + 2 * 3600);
+    screen.open(false);
+    assert!(screen.has("Google Drive isn’t running"), "{:?}", screen.words());
+}
+
+#[test]
+fn nothing_has_to_be_sent_from_another_drive() {
+    let mut screen = kept(1.0, 1);
+    *screen.pc.sent.lock().unwrap() = Sent::No;
+    let go = |screen: &mut Screen, kind: Spot, path: std::path::PathBuf| {
+        fs::create_dir_all(&path).unwrap();
+        screen.app.move_to(Place { kind, path });
+        screen.open(false);
+    };
+    let d = screen.pc.home.join("D");
+    screen.open(false);
+    go(&mut screen, Spot::Drive('D'), d.clone());
+    assert!(screen.has("Everything is safe"), "{:?}", screen.words());
+    go(&mut screen, Spot::Folder, d.join("Copies"));
+    assert!(screen.has("Everything is safe"), "{:?}", screen.words());
+    // A folder that someone picked can be one of Google's too.
+    let inside = screen.pc.google().join("Mine");
+    go(&mut screen, Spot::Folder, inside);
+    assert!(screen.has("On its way"), "{:?}", screen.words());
+}
+
+#[test]
+fn an_answer_from_before_copying_doesnt_count() {
+    let mut screen = kept(1.0, 2);
+    screen.open(false);
+    assert!(screen.has("Everything is safe"));
+    // It was asked, then something was copied, and only then the answer came.
+    screen.app.keeping.asking = true;
+    screen.pc.change(Tool::Mixer, 7);
+    *screen.pc.sent.lock().unwrap() = Sent::No;
+    screen.app.copy_all(false);
+    screen.settle();
+    screen.app.known(&screen.pc.google(), Some((Tool::ALL.into_iter().map(|tool| (tool, Sent::Yes)).collect(), true)));
+    screen.wait(0.1);
+    assert!(!screen.has("Everything is safe"), "{:?}", screen.words());
+    screen.settle();
+    assert!(screen.has("On its way"), "{:?}", screen.words());
 }

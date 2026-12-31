@@ -1,6 +1,6 @@
 //! What's remembered between two starts.
 
-use crate::{apps::App, backup::Trouble, disk, machine::Newer};
+use crate::{apps::App, backup::Trouble, disk, machine::Newer, sent::Sent};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{collections::HashMap, io, path::{Path, PathBuf}};
@@ -41,6 +41,10 @@ pub struct State {
     pub since: u64,
     pub copies: usize,
     pub trouble: Option<Trouble>,
+    /// Whether the newest copy has left this PC, where it should.
+    pub sent: Sent,
+    /// Since when there's something that hasn't. 0 if there's nothing.
+    pub waits: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

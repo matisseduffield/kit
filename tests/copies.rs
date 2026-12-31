@@ -1,4 +1,4 @@
-use kit::{apps::App, backup::{self, Back, Copy, Done, Guard, Moving, Trouble}, machine::{Machine, MadeUp, home_of, is_newer}, moving::{self, Here}, prefs::{Kind, Place, Prefs, State}, stamp::{read_stamp, stamp, too_many}};
+use kit::{apps::App, backup::{self, Back, Copy, Done, Guard, Moving, Trouble}, machine::{Machine, MadeUp, home_of, is_newer}, moving::{self, Here}, prefs::{Kind, Place, Prefs, State}, sent::Sent, stamp::{read_stamp, stamp, too_many}};
 use std::{fs, path::{Path, PathBuf}, sync::atomic::Ordering::Relaxed};
 
 const NOW: i64 = 1_798_300_012;
@@ -483,4 +483,31 @@ fn what_was_chosen_in_charge_comes_back_with_the_levels() {
     let copy = moving::olds(&bench.pc.google(), None)[0].copies(App::Charge).remove(0);
     backup::put_back(App::Charge, &copy, &new.keeps(App::Charge), None).unwrap();
     assert_eq!(fs::read_to_string(new.keeps(App::Charge).join("settings.json")).unwrap(), r#"{"low_at":30}"#);
+}
+
+#[test]
+fn a_copy_is_only_sent_with_everything_it_needs() {
+    let bench = Bench::new();
+    let mine = Here::load(&bench.pc.home.join("none"), &bench.pc);
+    assert!(mine.is_none());
+    let sent = |app: App, but: &str| backup::is_sent(app, &bench.own, &bench.home(app), NOW + HOUR, &|path| if !but.is_empty() && path.to_string_lossy().replace('\\', "/").ends_with(but) { Sent::No } else { Sent::Yes });
+    assert_eq!(sent(App::Clips, ""), Sent::Unasked, "there's none yet");
+    for app in App::ALL { bench.copy(app, NOW).unwrap(); }
+    for app in App::ALL {
+        assert_eq!(sent(app, ""), Sent::Yes);
+        for file in app.keeps().files.iter().chain(&["copy.json"]) { assert_eq!(sent(app, file), Sent::No, "{app:?} {file}") }
+    }
+    assert_eq!(sent(App::Clips, "pictures/00000001"), Sent::No);
+    // An older one doesn't matter any more.
+    bench.pc.change(App::Clips, 2);
+    bench.copy(App::Clips, NOW + HOUR).unwrap();
+    assert_eq!(sent(App::Clips, &format!("{}/copy.json", stamp(NOW))), Sent::Yes);
+    assert_eq!(sent(App::Clips, &format!("{}/copy.json", stamp(NOW + HOUR))), Sent::No);
+    // What another PC needs belongs to it, for those that have something locked to this one.
+    fs::write(bench.own.join(moving::DOOR), "a door").unwrap();
+    assert_eq!((sent(App::Clips, moving::DOOR), sent(App::Mixer, moving::DOOR)), (Sent::No, Sent::Yes));
+    fs::write(bench.home(App::Clips).join(stamp(NOW + HOUR)).join("moving.dat"), "locked").unwrap();
+    assert_eq!(sent(App::Clips, "moving.dat"), Sent::No);
+    // One that can't be asked about makes the rest no surer, and a place that sends nothing has nothing to wait for.
+    for says in [Sent::Unsure, Sent::Here] { assert_eq!(backup::is_sent(App::Clips, &bench.own, &bench.home(App::Clips), NOW, &|_| says), says) }
 }

@@ -6,7 +6,7 @@
 //!
 //! Only `moving` opens what's locked, and only for whoever set a password for it. Nothing changes what an app keeps, except `put_back`.
 
-use crate::{apps::{App, Keeps}, disk, moving, stamp::{read_stamp, stamp, too_many}};
+use crate::{apps::{App, Keeps}, disk, moving, sent::Sent, stamp::{read_stamp, stamp, too_many}};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{collections::{HashMap, HashSet}, fs, io, path::{Path, PathBuf}};
@@ -175,6 +175,32 @@ pub fn copies(home: &Path, from: Option<&str>) -> Vec<Copy> {
     }).collect()
 }
 
+/// The newest that can be read, but for those from when the clock was wrong.
+fn newest(all: &[(i64, PathBuf)], now: i64) -> Option<(About, &PathBuf)> {
+    all.iter().filter(|(at, _)| *at <= now + AHEAD).chain(all).find_map(|(_, path)| Some((about(path)?, path)))
+}
+
+/// Whether everything that the newest copy of an app needs has left this PC. `asks` says it of one file.
+pub fn is_sent(app: App, own: &Path, home: &Path, now: i64, asks: &dyn Fn(&Path) -> Sent) -> Sent {
+    let all = stamps(home);
+    let Some((about, copy)) = newest(&all, now) else { return Sent::Unasked };
+    // All that's in there, and not only what it says it has: `moving` puts something beside it.
+    let Ok(files) = fs::read_dir(copy).and_then(|all| all.map(|entry| Ok(entry?.path())).collect::<io::Result<Vec<_>>>()) else { return Sent::Unsure };
+    let Keeps { pool: shared, tied, .. } = app.keeps();
+    let door = Some(own.join(moving::DOOR)).filter(|door| !tied.is_empty() && door.exists());
+    // Those that came last are the likeliest to be on their way.
+    let pictures = shared.into_iter().flat_map(|name| about.pool.iter().rev().map(move |part| home.join(name).join(&part.name)));
+    let mut sent = Sent::Here;
+    for path in files.into_iter().chain(door).chain(pictures) {
+        match asks(&path) {
+            Sent::Yes => sent = Sent::Yes,
+            Sent::Here => return Sent::Here,
+            other => return other,
+        }
+    }
+    sent
+}
+
 /// The names and sizes of what's in a pool.
 fn pool(folder: &Path) -> io::Result<HashMap<String, u64>> {
     let all = match fs::read_dir(folder) {
@@ -235,7 +261,7 @@ pub fn copy(app: App, from: &Path, home: &Path, now: i64, days: Option<u32>, fre
         }
     }
     let all = stamps(home);
-    let newest = all.iter().filter(|(at, _)| *at <= now + AHEAD).chain(&all).find_map(|(_, path)| Some((about(path)?, path)));
+    let newest = newest(&all, now);
     let has = |name: &str| read_now.iter().any(|(own, _)| *own == name);
     if newest.as_ref().is_some_and(|(about, _)| about.files.iter().any(|part| part.name == files[0])) && !has(files[0]) && !before { return Err(Trouble::Gone) }
     if read_now.is_empty() { return Err(Trouble::Nothing) }

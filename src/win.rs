@@ -5,26 +5,29 @@ use crate::{
     backup::Guard,
     machine::{ELSEWHERE, Found, Machine, Newer, Offer, Progress, USED},
     prefs::Kind,
+    sent::{self, Sent},
     smooth,
 };
 use std::{
     collections::HashMap,
+    ffi::c_void,
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     sync::atomic::Ordering::Relaxed,
     time::Duration,
 };
-use windows_sys::core::BOOL;
+use windows_sys::core::{BOOL, HRESULT};
 use zeroize::{Zeroize, Zeroizing};
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, HWND, LPARAM, LocalFree, RECT, WAIT_OBJECT_0},
+    Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LocalFree, RECT, WAIT_OBJECT_0},
     Graphics::{Dwm::{DWM_CLOAKED_APP, DWMWA_CLOAKED, DwmGetWindowAttribute}, Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow}},
     Security::Cryptography::{CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData, CryptUnprotectData},
-    Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetFileVersionInfoSizeW, GetFileVersionInfoW, GetLogicalDrives, GetVolumeInformationW, VS_FIXEDFILEINFO, VerQueryValueW},
+    Storage::{CloudFilters::{CF_IN_SYNC_STATE_IN_SYNC, CF_PLACEHOLDER_BASIC_INFO}, FileSystem::{CreateFileW, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileVersionInfoSizeW, GetFileVersionInfoW, GetLogicalDrives, GetVolumeInformationW, OPEN_EXISTING, VS_FIXEDFILEINFO, VerQueryValueW}},
     System::{
         Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize},
-        Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SetThreadErrorMode},
+        Diagnostics::{Debug::{SEM_FAILCRITICALERRORS, SetThreadErrorMode}, ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS}},
+        LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
         Memory::{GetProcessHeap, HeapOptimizeResources, HeapSetInformation},
         Registry::*,
         Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, WaitForSingleObject},
@@ -83,8 +86,7 @@ fn own_folder(name: &str, usual: &str) -> Option<PathBuf> {
 }
 
 fn pick_folder() -> Option<PathBuf> {
-    use std::ffi::c_void;
-    use windows_sys::core::{GUID, HRESULT};
+    use windows_sys::core::GUID;
     const DIALOG: GUID = GUID::from_u128(0xDC1C5A9C_E88A_4DDE_A5A1_60F82A20AEF7);
     const OPENS: GUID = GUID::from_u128(0xD57C7288_D4AD_4768_BE02_9D969532D960);
     const RELEASE: usize = 2;
@@ -392,6 +394,65 @@ fn onedrive() -> Option<PathBuf> {
     [folder("OneDriveConsumer"), folder("OneDrive"), registered("Software\\Microsoft\\OneDrive", "UserFolder").map(PathBuf::from)].into_iter().flatten().find(|path| path.is_absolute() && path.is_dir())
 }
 
+/// What Google's program says of a file. It has to be asked for by name: listing what's beside a file finds nothing on its drive.
+fn asked_google(file: &Path) -> Sent {
+    let Ok(size) = std::fs::metadata(file).map(|about| about.len()) else { return Sent::Unsure };
+    let mut name = file.as_os_str().to_owned();
+    name.push(":user.drive.itemprotostr");
+    match std::fs::read(name) {
+        Ok(says) => sent::google(&String::from_utf8_lossy(&says), size),
+        Err(_) => Sent::Unsure,
+    }
+}
+
+/// What Windows knows of a file in a folder that's kept in step, such as OneDrive's. An older Windows doesn't have that part.
+fn asked_windows(file: &Path) -> Sent {
+    type Info = unsafe extern "system" fn(HANDLE, i32, *mut c_void, u32, *mut u32) -> HRESULT;
+    type Root = unsafe extern "system" fn(*const u16, i32, *mut c_void, u32, *mut u32) -> HRESULT;
+    const BASIC: i32 = 0;
+    const NOT_KEPT: HRESULT = 0x8007_0178_u32 as HRESULT;
+    let path = wide(&file.to_string_lossy());
+    unsafe {
+        let part = LoadLibraryExW(wide("cldapi.dll").as_ptr(), null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if part.is_null() { return Sent::Unsure }
+        let (Some(info), Some(root)) = (GetProcAddress(part, c"CfGetPlaceholderInfo".as_ptr().cast()), GetProcAddress(part, c"CfGetSyncRootInfoByPath".as_ptr().cast())) else { return Sent::Unsure };
+        let (info, root) = (std::mem::transmute::<unsafe extern "system" fn() -> isize, Info>(info), std::mem::transmute::<unsafe extern "system" fn() -> isize, Root>(root));
+        // Only asking about it, so that nothing has to be fetched.
+        let handle = CreateFileW(path.as_ptr(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, null(), OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, null_mut());
+        if handle == INVALID_HANDLE_VALUE { return Sent::Unsure }
+        // Whoever keeps it in step may have put up to 4096 bytes of their own behind it.
+        let (mut room, mut long) = ([0u64; 600], 0);
+        let size = size_of_val(&room) as u32;
+        let end = info(handle, BASIC, room.as_mut_ptr().cast(), size, &mut long);
+        CloseHandle(handle);
+        if end >= 0 {
+            let about = &*room.as_ptr().cast::<CF_PLACEHOLDER_BASIC_INFO>();
+            return if about.InSyncState == CF_IN_SYNC_STATE_IN_SYNC { Sent::Yes } else { Sent::No };
+        }
+        // A file that's new is an ordinary one until it was sent. The same goes for one that nobody will ever send.
+        if end == NOT_KEPT && root(path.as_ptr(), BASIC, room.as_mut_ptr().cast(), size, &mut long) >= 0 { Sent::No } else { Sent::Unsure }
+    }
+}
+
+/// Whether a program of this name runs, whoever started it.
+fn runs(name: &str) -> bool {
+    unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        // If Windows doesn't say, there's nothing to complain about.
+        if all == INVALID_HANDLE_VALUE { return true }
+        let mut one: PROCESSENTRY32W = std::mem::zeroed();
+        one.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(all, &mut one) != 0;
+        let mut found = false;
+        while more && !found {
+            found = text(&one.szExeFile).eq_ignore_ascii_case(name);
+            more = Process32NextW(all, &mut one) != 0;
+        }
+        CloseHandle(all);
+        found
+    }
+}
+
 /// Locks or unlocks with Windows' own key for this person. `word` has to be the same both times, and may be empty.
 fn guarded(word: &[u8], bytes: &[u8], lock: bool) -> Option<Zeroizing<Vec<u8>>> {
     let blob = |bytes: &[u8]| Some(CRYPT_INTEGER_BLOB { cbData: u32::try_from(bytes.len()).ok()?, pbData: bytes.as_ptr().cast_mut() });
@@ -442,6 +503,8 @@ impl Machine for Real {
     }
 
     fn free(&self, at: &Path) -> Option<u64> { room(at) }
+    fn sent(&self, by: Kind, file: &Path) -> Sent { if by == Kind::Google { asked_google(file) } else { asked_windows(file) } }
+    fn sends(&self, by: Kind) -> bool { runs(if by == Kind::Google { "GoogleDriveFS.exe" } else { "OneDrive.exe" }) }
     fn pick_folder(&self) -> Option<PathBuf> { pick_folder() }
 
     fn show(&self, path: &Path) {

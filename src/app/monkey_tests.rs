@@ -49,7 +49,7 @@ fn press(screen: &mut Screen, at: Pos2, which: PointerButton) {
 
 /// Something else happens on the PC.
 fn change(screen: &mut Screen, dice: &mut Dice, ever: &mut Ever) -> String {
-    let (what, tool) = (dice.roll(13), *dice.one(&Tool::ALL));
+    let (what, tool) = (dice.roll(14), *dice.one(&Tool::ALL));
     let pc = screen.pc.clone();
     match what {
         0 | 1 => {
@@ -73,6 +73,10 @@ fn change(screen: &mut Screen, dice: &mut Dice, ever: &mut Ever) -> String {
         8 => _ = pc.newest.lock().unwrap().insert(tool, Newer { version: format!("{}.{}.0", 1 + dice.roll(3), dice.roll(30)), says: "Something new".into() }),
         9 => { let mut off = pc.unsigned.lock().unwrap(); if off.is_empty() { off.push(tool) } else { off.clear() } }
         10 => { let mut off = pc.silent.lock().unwrap(); if off.is_empty() { off.push(tool) } else { off.clear() } }
+        12 => {
+            *pc.sent.lock().unwrap() = *dice.one(&[kit::sent::Sent::Yes, kit::sent::Sent::No, kit::sent::Sent::Unsure]);
+            pc.asleep.fetch_xor(dice.roll(2) == 0, Relaxed);
+        }
         11 => { let mut runs = pc.running.lock().unwrap(); if runs.contains(&tool) { runs.retain(|other| *other != tool) } else { runs.push(tool) } }
         _ => { let mut picks = pc.picks.lock().unwrap(); *picks = if picks.is_none() { Some(pc.home.join("D")) } else { None } }
     }

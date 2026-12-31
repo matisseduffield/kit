@@ -1,7 +1,7 @@
 //! The PC, as far as the app needs it. There's the real one, and one that's made up for tests and pictures: its folders are real ones
 //! in a temporary folder, so that copying and putting back is the real thing there too.
 
-use crate::{apps::App, backup::Guard, moving, prefs::Kind, smooth};
+use crate::{apps::App, backup::Guard, moving, prefs::{Kind, Place}, sent::Sent, smooth};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 use std::{collections::HashMap, fs, path::{Path, PathBuf}, sync::{Arc, Mutex, atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed}}};
@@ -53,6 +53,18 @@ pub trait Machine: Guard + Send + Sync {
     fn offers(&self) -> Vec<Offer>;
     /// How much room there is around this folder.
     fn free(&self, at: &Path) -> Option<u64>;
+    /// Whose program sends on what's put in this place. None if that's where it stays.
+    fn sender(&self, place: &Place) -> Option<Kind> {
+        match place.kind {
+            Kind::Google | Kind::OneDrive => Some(place.kind),
+            Kind::Drive(_) => None,
+            Kind::Folder => self.offers().into_iter().find(|offer| matches!(offer.kind, Kind::Google | Kind::OneDrive) && offer.path.as_ref().is_some_and(|path| place.path.starts_with(path))).map(|offer| offer.kind),
+        }
+    }
+    /// Whether that program has sent this file.
+    fn sent(&self, by: Kind, file: &Path) -> Sent;
+    /// Whether it's running at all.
+    fn sends(&self, by: Kind) -> bool;
     fn pick_folder(&self) -> Option<PathBuf>;
     fn show(&self, path: &Path);
     /// A page on the web, or one of Windows' own.
@@ -122,6 +134,12 @@ pub struct MadeUp {
     /// Those that can't be asked about.
     pub silent: Mutex<Vec<App>>,
     pub google: AtomicBool,
+    /// What's said of every file.
+    pub sent: Mutex<Sent>,
+    /// How many seconds sending a file takes. None if it doesn't.
+    pub takes: Option<u64>,
+    /// Whether Google's and Microsoft's programs don't run.
+    pub asleep: AtomicBool,
     /// Whether apps refuse to stop.
     pub stubborn: AtomicBool,
     /// Whether they take a while to.
@@ -144,7 +162,7 @@ impl Default for MadeUp {
         let home = std::env::temp_dir().join(format!("kit-made-up-{}-{}", std::process::id(), MANY.fetch_add(1, Relaxed)));
         let pc = Self {
             now: 1_798_468_012, who: Mutex::new("sam".into()), apps: Default::default(), newest: Default::default(), running: Mutex::new(App::ALL.into()),
-            google: true.into(), used: Default::default(), opens: Default::default(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), smooth: Default::default(), old: false.into(), goes: true.into(), home,
+            google: true.into(), sent: Mutex::new(Sent::Yes), takes: None, asleep: false.into(), used: Default::default(), opens: Default::default(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), smooth: Default::default(), old: false.into(), goes: true.into(), home,
         };
         let _ = fs::remove_dir_all(&pc.home);
         for folder in ["My Drive", "OneDrive", "D"] { fs::create_dir_all(pc.home.join(folder)).expect("a temporary folder") }
@@ -217,6 +235,11 @@ impl Machine for MadeUp {
     }
 
     fn free(&self, _: &Path) -> Option<u64> { Some(809 << 30) }
+    fn sent(&self, _: Kind, file: &Path) -> Sent {
+        let new = |takes| fs::metadata(file).and_then(|about| about.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|gone| gone.as_secs() < takes));
+        if self.takes.is_some_and(new) { Sent::No } else { *self.sent.lock().unwrap() }
+    }
+    fn sends(&self, _: Kind) -> bool { !self.asleep.load(Relaxed) }
     fn pick_folder(&self) -> Option<PathBuf> { self.picks.lock().unwrap().clone() }
     fn show(&self, path: &Path) { self.note(format!("show {}", path.file_name().unwrap_or_default().to_string_lossy())) }
     fn page(&self, address: &str) { self.note(format!("page {address}")) }
@@ -312,9 +335,13 @@ pub fn wall(machine: &dyn Machine, now: u64) -> i64 { now as i64 + machine.ahead
 /// What Windows knows this copy as. One for trying out has a name and settings of its own, so it can run beside the real one.
 pub fn known_as() -> &'static str { if std::env::var_os("KIT_MADE_UP").is_some() { "Kit made up" } else { crate::NAME } }
 
-/// `KIT_MADE_UP=1` for the made-up PC.
+/// `KIT_MADE_UP=1` for the made-up PC, and `KIT_SENDS_IN=12` if sending a copy should take that many seconds there.
 pub fn find() -> Arc<dyn Machine> {
     #[cfg(windows)]
     if std::env::var_os("KIT_MADE_UP").is_none() { return Arc::new(crate::win::Real) }
-    Arc::new(MadeUp::default())
+    let takes = std::env::var("KIT_SENDS_IN").ok().and_then(|long| long.parse().ok());
+    // It has something in its folder that goes when it does, so its parts can't be moved into another one.
+    let mut pc = MadeUp::default();
+    pc.takes = takes;
+    Arc::new(pc)
 }

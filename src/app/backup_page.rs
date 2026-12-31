@@ -1,7 +1,7 @@
 //! Backup: how each app is doing, and the older copies of one.
 
 use super::*;
-use super::{keeping::{ago, copies, sized, when_among}, window::{EDGE, Section, TOP, View, banner, rolled, title, two}};
+use super::{keeping::{Way, ago, copies, sized, when_among}, window::{EDGE, Section, TOP, View, banner, rolled, title, two}};
 
 const GAP: f32 = 12.0;
 const TILE: f32 = 151.0;
@@ -16,7 +16,7 @@ impl App {
         let painter = ui.painter();
         let top = Rect::from_min_size(pos2(room.left(), TOP), vec2(room.width(), 84.0));
         coloured(painter, top, 14.0, said.colour);
-        spot(painter, top.left_center() + vec2(42.0, 0.0), 50.0, said.kind);
+        sender(painter, top.left_center() + vec2(42.0, 0.0), 50.0, &said);
         let left = pos2(top.left() + 82.0, top.center().y);
         write(painter, left - vec2(0.0, 10.5), &said.words, bold(17.0), 290.0, TEXT);
         // It's safe now, but not for long.
@@ -64,6 +64,8 @@ impl App {
                 _ if !self.prefs.copies(tool) => (None, "Left out".into()),
                 (_, Some(_)) => (None, "Needs a look".into()),
                 _ if self.prefs.place.is_none() || state.copies == 0 => (None, "No copies yet".into()),
+                _ if self.way(tool) == Way::Going => (None, "On its way".into()),
+                _ if self.way(tool) == Way::Stuck => (None, "Not sent yet".into()),
                 (Lock::Password, _) => (Some(Icon::Lock), "Locked".into()),
                 (Lock::Here, _) if self.moving.on => (Some(Icon::Lock), "Locked".into()),
                 (Lock::Here, _) => (Some(Icon::Screen), "Opens on this PC".into()),
@@ -81,8 +83,7 @@ impl App {
                 painter.circle_filled(middle, 9.0, ORANGE);
                 painter.text(middle, egui::Align2::CENTER_CENTER, "!", bold(13.0), look::PANEL);
             } else if kept && self.sure(tool) > 0 && self.prefs.place.is_some() {
-                painter.circle_filled(middle, 9.0, GREEN);
-                draw(&painter, middle, Icon::Tick, 11.5, 2.5, Color32::WHITE);
+                self.way(tool).mark(&painter, middle, 9.0);
             }
             if answer.clicked() { return self.turn_to(Section::Backup, View::Copies(tool)) }
         }
@@ -142,7 +143,12 @@ impl App {
         let all = seen.clone().unwrap_or_default();
         let chosen = self.keeping.chosen.min(all.len().saturating_sub(1));
         let sure_at = self.sure(tool);
-        let checked = if sure_at > 0 { format!("Checked {}", ago(sure_at, self.now())) } else { "Not copied yet".into() };
+        let checked = match () {
+            _ if sure_at == 0 => "Not copied yet".into(),
+            _ if self.way(tool) == Way::Going => "The newest is on its way".into(),
+            _ if self.way(tool) == Way::Stuck => format!("The newest isn’t in {} yet", self.prefs.place.as_ref().map(Place::name).unwrap_or_default()),
+            _ => format!("Checked {}", ago(sure_at, self.now())),
+        };
         let (words, below) = match (all.get(chosen), self.trouble(tool)) {
             (Some(copy), _) if sure => {
                 let more = match tool.lock() {

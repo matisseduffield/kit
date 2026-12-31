@@ -133,6 +133,29 @@ fn the_card_by_the_clock() {
     }
 }
 
+/// `KIT_PICTURES=<folder> cargo test the_way -- --ignored`
+#[test]
+#[ignore = "only when pictures are wanted"]
+fn the_way_of_the_copies() {
+    use super::tests::kept;
+    use kit::sent::Sent;
+    use window::{Section, View};
+    let folder = PathBuf::from(std::env::var_os("KIT_PICTURES").expect("KIT_PICTURES says where they go"));
+    std::thread::scope(|s| for big in [false, true] { let folder = &folder; s.spawn(move || {
+        for (name, sent, after) in [("safe", 8, 0), ("going", 5, 0), ("stuck", 5, 7200), ("unsure", 0, 0)] {
+            let mut screen = kept(2.0, 9);
+            if big { screen.window(Section::Backup, View::All) } else { screen.open(false) }
+            for (n, tool) in Tool::ALL.into_iter().enumerate() {
+                let state = screen.app.prefs.states.get_mut(&tool).unwrap();
+                (state.sent, state.waits) = match () { _ if name == "unsure" => (Sent::Unsure, 0), _ if n >= sent => (Sent::No, screen.pc.now), _ => (Sent::Yes, 0) };
+            }
+            screen.app.frozen = Some(screen.pc.now + after);
+            screen.wait(1.0);
+            screen.paper.draw(&screen.ctx, screen.size(), 2.0, WALL).save(folder.join(format!("j {} {name}.png", if big { "window" } else { "popup" }))).unwrap();
+        }
+    }); });
+}
+
 /// `KIT_PICTURES=<folder> cargo test pictures -- --ignored`
 #[test]
 #[ignore = "only when pictures are wanted"]

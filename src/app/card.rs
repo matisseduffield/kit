@@ -6,17 +6,18 @@ use super::*;
 
 /// Without the room for its shadow.
 pub const SIZE: Vec2 = vec2(288.0, 72.0);
-pub const TITLE: &str = "Copying has stopped";
+pub const STOPPED: &str = "Copying has stopped";
+pub const UNSENT: &str = "Copies aren’t being sent";
 
 /// What it's about, for `popup::card`.
 #[cfg(all(windows, not(test)))]
 const ABOUT: &str = "copies";
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Said { pub kind: Spot, pub why: String }
+pub struct Said { pub title: &'static str, pub kind: Spot, pub why: String }
 
 impl Said {
-    pub fn all(&self) -> String { format!("{TITLE}. {}.", self.why) }
+    pub fn all(&self) -> String { format!("{}. {}.", self.title, self.why) }
 }
 
 /// True if it was pressed, and what for: to see more, or to put it away.
@@ -37,7 +38,7 @@ pub fn draw(ui: &mut egui::Ui, sheet: Rect, said: &Said) -> Option<bool> {
     draw_mark(painter, corner);
     let left = at.x + 36.0;
     let room = sheet.right() - 14.0 - left - 24.0 * lit;
-    write(painter, pos2(left, sheet.center().y - 10.0), TITLE, bold(14.5), room, TEXT);
+    write(painter, pos2(left, sheet.center().y - 10.0), said.title, bold(14.5), room, TEXT);
     write(painter, pos2(left, sheet.center().y + 10.5), &said.why, medium(13.0), room, QUIET);
     // Its cross comes when it's pointed at.
     let mut part = ui.new_child(egui::UiBuilder::new().max_rect(sheet));
@@ -114,7 +115,7 @@ pub mod tests {
         pub fn new(kind: Spot, why: &str) -> Self {
             let ctx = egui::Context::default();
             look::style(&ctx);
-            let mut it = Self { ctx, paper: Default::default(), time: 0.0, said: Said { kind, why: why.into() } };
+            let mut it = Self { ctx, paper: Default::default(), time: 0.0, said: Said { title: STOPPED, kind, why: why.into() } };
             it.frame(vec![]);
             it
         }

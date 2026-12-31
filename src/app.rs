@@ -82,6 +82,8 @@ enum News {
     /// Also to where.
     Copied(Tool, PathBuf, Result<Done, Trouble>),
     CopiedAll(bool),
+    /// From which place, and what's known about what's there. None if nothing is.
+    Sent(PathBuf, Option<keeping::Known>),
     /// Someone saw the card that says that copying has stopped.
     Told,
     /// None if the place isn't there.
@@ -127,7 +129,7 @@ pub struct App {
     prefs: Prefs,
     /// They're there, but something else had them open. Until they've been read nothing's saved, or that would take their place.
     unread: bool,
-    /// Whether the icon was pressed somewhere else than what's written down.
+    /// Whether something has to be written down once it closes, such as that the icon was pressed somewhere else.
     elsewhere: bool,
 
     /// The apps that are on this PC. None until it's been looked.
@@ -463,6 +465,7 @@ impl App {
                     self.looked(found);
                     self.smooth.here = smooth;
                     self.games = games;
+                    self.ask_if_sent();
                 }
                 News::Renew(found) => self.renew_these(found),
                 News::Offers(offers) => self.offered(offers),
@@ -553,6 +556,7 @@ impl App {
                     if self.prefs.place.as_ref().is_some_and(|place| place.path == to) { self.copied(tool, end) }
                 }
                 News::CopiedAll(sure) => self.copied_all(sure),
+                News::Sent(path, known) => self.known(&path, known),
                 News::Told => self.told(),
                 News::Copies(tool, copies) => self.seen_copies(tool, copies),
                 News::WentBack(tool, end) => self.went_back(tool, end),
@@ -591,6 +595,7 @@ impl App {
                     (self.opened, self.had_focus) = (Instant::now(), false);
                     if !self.machine.pretends() { self.along = platform::starts_with_windows() }
                     self.refresh();
+                    self.keeping.asks = 0;
                     // Written down once it closes: saving takes a moment, and the popup would come that much later.
                     let here = platform::anchor();
                     self.elsewhere |= self.prefs.anchor != here;
@@ -613,6 +618,7 @@ impl App {
                     platform::check_icon();
                     self.looked_after();
                     self.copy_if_due();
+                    self.ask_if_wanted();
                     if self.prefs.looks() && self.now().saturating_sub(self.past(self.prefs.checked)) >= DAY { self.check(false) } else { self.renew() }
                     self.watch();
                 }
@@ -622,7 +628,7 @@ impl App {
         self.take_news();
     }
 
-    fn is_watching(&self) -> bool { self.unread || self.copies_by_itself() || self.prefs.looks() && self.machine.can_get() }
+    fn is_watching(&self) -> bool { self.unread || self.copies_by_itself() || self.next_ask().is_some() || self.prefs.looks() && self.machine.can_get() }
 
     /// Wakes up when something's due, and once an hour at least, but only if there's something to do then.
     fn watch(&self) { if self.is_watching() { platform::wake_in(self.next_look()) } }
@@ -632,7 +638,8 @@ impl App {
         if self.unread || self.found.is_none() { return STARTED }
         let check = (self.prefs.looks() && !self.checking && self.machine.can_get()).then(|| (self.past(self.prefs.checked) + DAY).saturating_sub(self.now()));
         let next = check.into_iter().chain(self.next_copy()).min();
-        next.map_or(HOUR, |next| next.saturating_mul(1000).clamp(STARTED.into(), HOUR.into()) as u32)
+        let next = next.map_or(HOUR, |next| next.saturating_mul(1000).clamp(STARTED.into(), HOUR.into()) as u32);
+        self.next_ask().map_or(next, |ask| next.min(ask as u32 * 1000))
     }
 
     fn read_again(&mut self) {
@@ -985,4 +992,13 @@ fn spot(painter: &Painter, middle: Pos2, size: f32, kind: Option<Spot>) {
         Some(Spot::Folder) => badge(painter, middle, Icon::Folder, ORANGE, size),
         None => badge(painter, middle, Icon::Shield, TEAL, size),
     }
+}
+
+/// Where the copies go, with how far they are on the corner of it, as on the card by the clock.
+fn sender(painter: &Painter, middle: Pos2, size: f32, said: &keeping::Summary) {
+    spot(painter, middle, size, said.kind);
+    let Some(way) = said.way else { return };
+    let (middle, radius) = (middle + Vec2::splat(size * 0.42), size * 0.21);
+    painter.circle_filled(middle, radius + 2.4, look::PANEL);
+    way.mark(painter, middle, radius);
 }

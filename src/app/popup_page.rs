@@ -40,7 +40,7 @@ impl App {
         coloured(painter, top, 12.0, said.colour);
         glow(painter, top, 12.0, 14, near(&ctx, &answer));
         focused(painter, top, 12.0, &answer);
-        spot(painter, top.left_center() + vec2(35.0, 0.0), 42.0, said.kind);
+        sender(painter, top.left_center() + vec2(35.0, 0.0), 42.0, &said);
         let left = top.left_center() + vec2(68.0, 0.0);
         let room = top.width() - 80.0 - if self.keeping.copying.is_some() { 26.0 } else { 0.0 };
         write(painter, left - vec2(0.0, 9.5), &said.words, bold(14.5), room, TEXT);

@@ -8,6 +8,7 @@ pub mod icons;
 pub mod machine;
 pub mod moving;
 pub mod prefs;
+pub mod sent;
 pub mod smooth;
 pub mod stamp;
 pub mod strength;
