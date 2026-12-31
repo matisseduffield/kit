@@ -15,3 +15,6 @@
     cameras: Tidy | Clear what's typed | Cameras
     cameras opened Windows' settings: True
 === Stash left out of screenshots, with its shadow
+    there: Stash | Passwords | Codes | Groups | General | Popup | Security | Backup | Phone | About | Close settings | Lock now | If unused for: 15 minutes | With Windows | As soon as it's closed | Keep codes unlocked | Master password | New passwords | Clear what was copied after: 30 seconds | Cover a shown password after: Never | Hide from screenshots
+    Hide from screenshots pressed: True
+    shadow: Shade 3408044 visible True rect 115,497,485,785
