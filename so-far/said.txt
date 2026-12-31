@@ -1,0 +1,7 @@
+=== Stash
+    asks: 
+    shade: Shade 0 visible False rect 0,0,0,0
+WRONG Just tell me can be pressed
+    after Just tell me: 
+ok    it does not ask again
+    closed: Shade 2360050 visible True rect 115,409,485,785
