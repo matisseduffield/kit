@@ -21,13 +21,7 @@ public class Lay : Form {
   public static string Of(int pid) { var all = new List<string>(); EnumWindows((w, l) => { uint p; GetWindowThreadProcessId(w, out p); if (p == pid && IsWindowVisible(w)) { uint a; bool ok = GetWindowDisplayAffinity(w, out a); var c = new System.Text.StringBuilder(99); GetClassNameW(w, c, 99); all.Add(c + " unseen " + ok + " " + a + " style " + GetWindowLongW(w, -16).ToString("X") + " ex " + GetWindowLongW(w, -20).ToString("X")); } return true; }, IntPtr.Zero); return string.Join("; ", all); }
 }
 '@
-Say '=== A see-through window of our own'
-$one = New-Object Lay(100, $true); $two = New-Object Lay(400, $true); $three = New-Object Lay(700, $false)
-Say "    before it shows: $($one.Unseen(17))"
-$one.Show(); $two.Show(); $three.Show(); [Windows.Forms.Application]::DoEvents(); Start-Sleep 1
-Say "    while it shows: $($two.Unseen(17))"; Say "    solid: $($three.Unseen(17))"; [Windows.Forms.Application]::DoEvents(); Start-Sleep 1; Photo 'layered'
-$one.Close(); $two.Close(); $three.Close()
-foreach ($from in "\\host.lan\Data\apps", "$PSScriptRoot\exes") {
+foreach ($from in "$PSScriptRoot\exes") {
     $apps = $from; $n = if ($from -match 'host') { 'public' } else { 'new' }; $at = "C:\$(Split-Path $PSScriptRoot -Leaf)-$n"
     Say "=== Stash, $n"
     Get-Process Stash -ErrorAction Ignore | Stop-Process -Force; Remove-Item "$env:APPDATA\Stash" -Recurse -ErrorAction Ignore
