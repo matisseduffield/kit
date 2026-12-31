@@ -1,20 +1,9 @@
-the rest plays on Some("Audio Device")
+the rest plays on Some("High Definition Audio Device")
 
 ONE THAT FOLLOWS
 at first: not there
-given Audio Device: not there
-given High Definition Audio Device: not there
-given back: not there
+given Audio Device: own None, plays with the rest, late false, volume 100, refused true
+given High Definition Audio Device: own Some("High Definition Audio Device"), plays with the rest, late false, volume 100, refused false
+given back: own None, plays with the rest, late false, volume 100, refused false
 
 ONE THAT STAYS
-at first: not there
-a second later: not there
-a while later: not there
-started again: not there
-
-SWITCHED OFF WHILE IT DOESN'T RUN
-undone []
-started again: not there
-undone []
-switched on: not there
-at the end: not there
