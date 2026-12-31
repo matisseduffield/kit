@@ -47,12 +47,12 @@ How it's locked, in short (the details are on top of `src/moving.rs`):
 
 ## Getting and updating
 
-Kit goes online only for **Check for updates**, **Get** and **Update**, and once a day if "Automatic updates" is switched on, or "Look for new versions every day" under "Advanced options". Both are off at first. It only talks to GitHub, which sees an address and which app was asked about, as with any download.
+Kit goes online only for **Check for updates**, **Get** and **Update**, and once a day if "Automatic updates" is switched on, or "Look for new ones every day". Both are off at first. It only talks to GitHub, which sees an address and which app was asked about, as with any download.
 
 - Beside each release there's a small text, `update.txt`, with the version, the size and the SHA-256 of the program. It's signed (ECDSA, P-256, by Windows' own code). The public half of the key is `KEYS` in `renew/src/lib.rs`. Another app's text, an older version, or a program with one bit changed is refused before anything is run. Windows' virus scanner sees it too.
 - A new app goes to `%LOCALAPPDATA%\Programs\<app>`, or to a folder you choose. One that's there already is updated where it is.
 - The new program is put beside the old one and the two change names. If the new one doesn't start, the old one and its files come back. Otherwise the old one stays as `<app> (previous).exe`.
-- "Offer new versions", behind the advanced options on an app's page, leaves that app the way it is.
+- "Offer new versions", on an app's page, leaves that app the way it is.
 - **Remove** moves only the program to the Recycle Bin. What the app keeps stays on the PC.
 
 New versions of Kit itself are off until someone switches on "Tell me about new versions" on its About page, or "Automatic updates". Then it asks once a day, and shows a badge on the popup's corner, as the other apps do. It replaces itself in the same way, but never while it's getting, removing or copying something.

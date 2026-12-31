@@ -1,7 +1,7 @@
 //! The list of the apps, and the page of one.
 
 use super::*;
-use super::{keeping::{ago, copies}, settings::Rows, window::{EDGE, Section, TOP, View, banner, title, two}};
+use super::{keeping::{ago, copies}, panes::{End, Panes}, settings::buttons, window::{EDGE, Section, TOP, View, banner, title, two}};
 
 /// How high an app is in the list, and how high if Smooth has its card below.
 const ROW: f32 = 59.0;
@@ -203,34 +203,33 @@ impl App {
             if newer.is_some() && !changing && button(ui, Rect::from_min_size(end - vec2(176.0, 17.0), vec2(84.0, 34.0)), Id::unique("open too"), "Open", None, Kind::Quiet, true) { self.start(tool) }
         }
         if self.panel.is_none() { return }
-        // Rarely wanted, but never hidden once it's off.
-        let stays = self.prefs.stays.contains(&tool);
-        let updating = self.panel.as_mut().is_some_and(|panel| {
-            panel.updating |= stays;
-            panel.updating || self.prefs.advanced
-        });
-        let list = Rect::from_min_size(pos2(room.left(), top.bottom() + 12.0), vec2(room.width(), if updating { 5.0 } else { 4.0 } * 48.0 + 8.0));
-        card(ui.painter(), list);
-        debug_assert!(list.bottom() < WINDOW.y - EDGE);
-        let mut rows = Rows::on(ui, list.left(), list.top(), list.width());
-        if rows.switch(Icon::Windows, BLUE, "Start with Windows", found.along) { self.flip(tool) }
-        let on = self.prefs.copies(tool);
-        if rows.switch(Icon::Shield, TEAL, "Back up", on) {
-            if on { self.prefs.left_out.push(tool) } else { self.prefs.left_out.retain(|other| *other != tool) }
-            self.keep_prefs();
-            self.sound(Sound::Tick);
-            if !on { self.copy_these(vec![tool], false) }
-        }
         let state = self.prefs.states.get(&tool).cloned().unwrap_or_default();
-        let words = if state.copies == 0 { String::new() } else { format!("{}, {}", copies(state.copies), ago(self.sure(tool), self.now())) };
-        if rows.link(Icon::Clock, VIOLET, "Copies", &words) { self.turn_to(Section::Backup, View::Copies(tool)) }
-        if updating && rows.switch(Icon::Again, LEAF, "Offer new versions", !stays) {
-            if stays { self.prefs.stays.retain(|other| *other != tool) } else { self.prefs.stays.push(tool) }
-            self.keep_prefs();
-            self.sound(Sound::Tick);
-        }
-        // It's asked about above by then.
-        let does: &[&str] = if sure || changing { &[] } else { &["Remove"] };
-        if rows.button(Icon::Trash, GREY, "Remove from this PC", does).is_some() && let Some(panel) = &mut self.panel { panel.sure = true }
+        let many = if state.copies == 0 { String::new() } else { copies(state.copies) };
+        let last = (state.copies > 0).then(|| ago(self.sure(tool), self.now()));
+        let mut panes = Panes::new(ui, room, top.bottom() + 12.0);
+        panes.left("On this PC", |rows| {
+            if rows.switch(Icon::Windows, "Start with Windows", &mut { found.along }) { self.flip(tool) }
+            let stays = self.prefs.stays.contains(&tool);
+            if rows.switch(Icon::Again, "Offer new versions", &mut { !stays }) {
+                if stays { self.prefs.stays.retain(|other| *other != tool) } else { self.prefs.stays.push(tool) }
+                self.keep_prefs();
+                self.sound(Sound::Tick);
+            }
+            // It's asked about above by then.
+            let does: &[&str] = if sure || changing { &[] } else { &["Remove"] };
+            if buttons(rows, Icon::Trash, "Remove from this PC", does).is_some() && let Some(panel) = &mut self.panel { panel.sure = true }
+        });
+        panes.right("Backup", |rows| {
+            let on = self.prefs.copies(tool);
+            if rows.switch(Icon::Shield, "Back up", &mut { on }) {
+                if on { self.prefs.left_out.push(tool) } else { self.prefs.left_out.retain(|other| *other != tool) }
+                self.keep_prefs();
+                self.sound(Sound::Tick);
+                if !on { self.copy_these(vec![tool], false) }
+            }
+            if rows.line(Icon::Clock, "Copies", last.as_deref().map(|last| (last, QUIET)), End::More(&many)).0.clicked() { self.turn_to(Section::Backup, View::Copies(tool)) }
+        });
+        panes.level();
+        debug_assert!(panes.bottom() < WINDOW.y - EDGE);
     }
 }

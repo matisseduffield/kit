@@ -576,10 +576,9 @@ fn what_was_switched_on_only_for_that_goes_off_with_it() {
         assert_eq!((screen.app.updates.on(), screen.app.prefs.looks()), (before, false));
         // Not looking also means that nothing comes.
         screen.press("Automatic updates");
-        screen.press("Advanced options");
-        screen.press("Look for new versions every day");
+        screen.press("Look for new ones every day");
         assert_eq!((screen.app.updates.on(), screen.app.prefs.looks()), (before, false));
-        screen.press("Look for new versions every day");
+        screen.press("Look for new ones every day");
         assert!(screen.app.prefs.check && !screen.app.prefs.renew);
     }
 }
@@ -715,9 +714,6 @@ fn a_failure_is_said_also_if_the_window_was_closed_meanwhile() {
 #[test]
 fn an_app_can_be_left_as_it_is() {
     let mut screen = window(Section::Apps, View::One(Tool::Charge));
-    assert!(!screen.has("Offer new versions"), "it's a rare thing to want");
-    screen.app.prefs.advanced = true;
-    screen.settle();
     screen.press("Offer new versions");
     assert_eq!(screen.app.prefs.stays, [Tool::Charge]);
     // Nor is that lost with the settings.
@@ -730,12 +726,9 @@ fn an_app_can_be_left_as_it_is() {
     screen.app.fetch_all();
     screen.settle();
     assert!(!done(&screen).iter().any(|done| done.contains("Charge")), "{:?}", done(&screen));
-    // Switched on again, the row stays until the page is left, or "Remove" would be under the pointer.
     screen.window(Section::Apps, View::One(Tool::Charge));
     screen.press("Offer new versions");
-    assert!(screen.app.prefs.stays.is_empty() && screen.has("Offer new versions"));
-    screen.window(Section::Apps, View::One(Tool::Charge));
-    assert!(!screen.has("Offer new versions"));
+    assert!(screen.app.prefs.stays.is_empty());
 }
 
 #[test]
@@ -761,7 +754,7 @@ fn what_isnt_signed_yet_opens_one_page_at_most() {
 fn the_page_of_an_app_does_what_it_says() {
     let mut screen = window(Section::Apps, View::All);
     screen.press("Scenes");
-    assert!(screen.has("Version 0.2.2") && screen.has("3 copies, 20 minutes ago"));
+    assert!(screen.has("Version 0.2.2") && screen.has("3 copies") && screen.has("20 minutes ago"));
     screen.press("Start with Windows");
     assert!(!screen.pc.apps.lock().unwrap()[&Tool::Scenes].along);
     screen.press("Back up");
@@ -912,7 +905,6 @@ fn every_copy_can_be_reached_with_the_keyboard() {
     let place = screen.ctx.read_response(last).unwrap().rect;
     assert!(place.bottom() <= WINDOW.y - 24.0, "it's in view: {place:?}");
     // Nor is anything pressed on the page with the settings that can't be seen.
-    screen.app.prefs.advanced = true;
     screen.window(Section::Settings, View::All);
     screen.app.panel.as_mut().unwrap().scroll = 0.0;
     screen.settle();
@@ -1179,13 +1171,12 @@ fn settings_do_what_they_say_and_are_kept() {
     let kept = Prefs::load(&screen.app.folder.join("settings.json")).unwrap();
     assert!(kept.often == Often::Daily && kept.days == 365 && kept.renew && !kept.check && kept.sounds == 35);
     assert_eq!(kept, screen.app.prefs);
-    screen.press("Advanced options");
     screen.press("Animations");
     assert!(screen.app.prefs.still);
-    screen.press("Reset");
+    screen.press("Reset settings");
     screen.press("Cancel");
     assert!(screen.app.prefs.still);
-    screen.press("Reset");
+    screen.press("Reset settings");
     screen.press("Reset");
     assert!(!screen.app.prefs.still && screen.app.prefs.place.is_some() && screen.app.prefs.often == Often::Hourly && !screen.app.prefs.check);
 }
@@ -1343,12 +1334,11 @@ fn looking_for_a_new_kit_is_off_until_its_switched_on() {
     s.settle();
     assert!(s.has("Copies go twice as fast") && !s.has("Kept in"), "{:?}", s.words());
     // Putting everything back switches it off too.
-    s.app.prefs.advanced = true;
     s.app.open_window(Section::Settings, View::All);
     s.settle();
     s.app.panel.as_mut().unwrap().scroll = 9999.0;
     s.settle();
-    s.press("Reset");
+    s.press("Reset settings");
     s.press("Reset");
     assert!(!s.app.updates.on());
 }

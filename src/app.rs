@@ -32,6 +32,7 @@ mod film;
 mod first_page;
 mod keeping;
 mod move_page;
+mod panes;
 mod parts;
 #[cfg(test)]
 mod monkey_tests;
@@ -988,9 +989,9 @@ fn spot(painter: &Painter, middle: Pos2, size: f32, kind: Option<Spot>) {
             painter.rect_filled(tile, round(size * 0.28), Color32::WHITE);
             if kind == Some(Spot::Google) { picture(painter, middle, size * 0.6, include_bytes!("../assets/places/google.png")) } else { picture(painter, middle, size * 0.7, include_bytes!("../assets/places/onedrive.png")) }
         }
-        Some(Spot::Drive(_)) => badge(painter, middle, Icon::Drive, VIOLET, size),
-        Some(Spot::Folder) => badge(painter, middle, Icon::Folder, ORANGE, size),
-        None => badge(painter, middle, Icon::Shield, TEAL, size),
+        Some(Spot::Drive(_)) => sign(painter, middle, Icon::Drive, size * 0.62, ICON),
+        Some(Spot::Folder) => sign(painter, middle, Icon::Folder, size * 0.62, ICON),
+        None => sign(painter, middle, Icon::Shield, size * 0.62, ICON),
     }
 }
 

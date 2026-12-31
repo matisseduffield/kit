@@ -2,7 +2,7 @@
 
 use super::*;
 
-const SIDE: f32 = 184.0;
+const SIDE: f32 = 192.0;
 pub(super) const EDGE: f32 = 24.0;
 pub(super) const TOP: f32 = 66.0;
 const BAR: Color32 = Color32::from_rgb(0x1B, 0x1D, 0x1F);
@@ -32,8 +32,6 @@ pub struct Panel {
     pub view: View,
     /// Whether what was pressed has been asked about.
     pub sure: bool,
-    /// A row that was there when the page opened stays until it's left. Otherwise the next one moves up under the pointer.
-    pub updating: bool,
     pub scroll: f32,
 }
 
@@ -45,7 +43,7 @@ fn turned() -> Id { Id::unique("page turned") }
 pub(super) fn rolled() -> Id { Id::unique("page scroll") }
 
 impl Panel {
-    pub fn at(section: Section, view: View) -> Self { Self { section, view, sure: false, updating: false, scroll: 0.0 } }
+    pub fn at(section: Section, view: View) -> Self { Self { section, view, sure: false, scroll: 0.0 } }
 }
 
 pub(super) fn title(ui: &egui::Ui, room: Rect, words: &str) { write(ui.painter(), pos2(room.left(), 33.0), words, bold(20.0), 330.0, TEXT); }
@@ -165,24 +163,24 @@ impl App {
         let painter = ui.painter();
         painter.rect_filled(side, 0.0, BAR);
         painter.vline(side.right() - 0.5, side.y_range(), Stroke::new(1.0, white(14)));
-        mark(painter, pos2(30.0, 33.0), 24.0);
-        write(painter, pos2(51.0, 33.0), NAME, bold(16.0), 100.0, TEXT);
+        mark(painter, pos2(33.0, 33.0), 28.0);
+        write(painter, pos2(56.0, 33.0), NAME, bold(16.0), 100.0, TEXT);
         let now = self.panel.as_ref().map(|panel| panel.section);
         let new = self.updates().len();
         let rows = [
-            (Section::Apps, 61.0, Icon::Apps, BLUE, "Apps", if new > 0 { new.to_string() } else { String::new() }),
-            (Section::Backup, 99.0, Icon::Shield, TEAL, "Backup", String::new()),
-            (Section::Settings, 494.0, Icon::Sliders, BLUE, "Settings", String::new()),
-            (Section::About, 532.0, Icon::Info, GREY, "About", String::new()),
+            (Section::Apps, 61.0, Icon::Apps, "Apps", if new > 0 { new.to_string() } else { String::new() }),
+            (Section::Backup, 97.0, Icon::Shield, "Backup", String::new()),
+            (Section::Settings, 500.0, Icon::Sliders, "Settings", String::new()),
+            (Section::About, 536.0, Icon::Info, "About", String::new()),
         ];
-        for (section, top, icon, colour, words, end) in rows {
-            let rect = Rect::from_min_size(pos2(10.0, top), vec2(SIDE - 21.0, 36.0));
+        for (section, top, icon, words, end) in rows {
+            let rect = Rect::from_min_size(pos2(10.0, top), vec2(SIDE - 21.0, 34.0));
             let answer = press(ui, rect, Id::unique(("section", section)), words);
             let on = motion::turn(&ctx, answer.id.with("on"), now == Some(section), motion::QUICK);
             glow(painter, rect, 9.0, 26, on.max(0.45 * near(&ctx, &answer)));
             focused(painter, rect, 9.0, &answer);
-            badge(painter, rect.left_center() + vec2(20.0, 0.0), icon, colour, 24.0);
-            write(painter, rect.left_center() + vec2(42.0, 0.0), words, bold(14.0), 90.0, TEXT);
+            sign(painter, rect.left_center() + vec2(20.0, 0.0), icon, 18.0, ICON.lerp_to_gamma(TEXT, on));
+            write(painter, rect.left_center() + vec2(41.0, 0.0), words, medium(14.0), 100.0, TEXT);
             write_to(painter, rect.right_center() - vec2(11.0, 0.0), &end, medium(13.0), 40.0, QUIET);
             if section == Section::About {
                 notice::spot(painter, rect.right_center() - vec2(17.0, 0.0), motion::turn(&ctx, answer.id.with("spot"), self.updates.dot(), motion::QUICK));
@@ -214,8 +212,8 @@ impl App {
                 let rect = Rect::from_min_size(pos2(left + at as f32 * (WIDE + 10.0), top), vec2(WIDE, 104.0));
                 card(painter, rect);
                 match at {
-                    0 => badge(painter, rect.min + vec2(27.0, 27.0), Icon::Apps, BLUE, 26.0),
-                    1 => badge(painter, rect.min + vec2(27.0, 27.0), Icon::Shield, TEAL, 26.0),
+                    0 => sign(painter, rect.min + vec2(27.0, 27.0), Icon::Apps, 18.0, ICON),
+                    1 => sign(painter, rect.min + vec2(27.0, 27.0), Icon::Shield, 18.0, ICON),
                     _ => spot(painter, rect.min + vec2(27.0, 27.0), 26.0, place.map(|place| place.kind)),
                 }
                 write(painter, rect.min + vec2(14.0, 62.0), &number, bold(17.0), WIDE - 28.0, TEXT);

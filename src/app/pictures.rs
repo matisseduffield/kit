@@ -211,7 +211,6 @@ fn pictures() {
             screen.press("Remove");
             save("b4 remove", &screen);
             screen.press("Cancel");
-            screen.app.prefs.advanced = true;
             screen.app.prefs.stays.push(Tool::Charge);
             screen.wait(0.6);
             save("b5 stays", &screen);
@@ -348,9 +347,10 @@ fn pictures() {
             let mut screen = kept(2.0, 9);
             screen.window(Section::Settings, View::All);
             save("e1 settings", &screen);
-            screen.press("Advanced options");
+            screen.press("Reset settings");
             screen.wait(0.6);
-            save("e2 advanced", &screen);
+            save("e2 sure", &screen);
+            screen.key(Key::Escape);
             screen.press("About");
             save("e3 about", &screen);
             super::tests::found(&screen, renew::Stage::Found);

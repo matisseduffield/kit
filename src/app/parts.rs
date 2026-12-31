@@ -6,7 +6,6 @@ use egui::{CornerRadius, Response, StrokeKind, epaint::RectShape, text::LayoutJo
 pub const GREEN: Color32 = Color32::from_rgb(0x34, 0xC1, 0x6B);
 pub const AMBER: Color32 = Color32::from_rgb(0xFF, 0xC7, 0x5C);
 pub const RED: Color32 = Color32::from_rgb(0xFF, 0x6B, 0x5E);
-pub const PINK: Color32 = Color32::from_rgb(0xE8, 0x57, 0x8E);
 pub const GREY: Color32 = Color32::from_rgb(0x6B, 0x72, 0x80);
 pub const LEAF: Color32 = Color32::from_rgb(0x34, 0xA8, 0x53);
 pub const ORANGE: Color32 = Color32::from_rgb(0xF0, 0xA3, 0x2E);
@@ -67,11 +66,13 @@ pub fn draw(painter: &Painter, at: Pos2, icon: Icon, size: f32, width: f32, ink:
     }
 }
 
-/// A drawing on a coloured tile.
-pub fn badge(painter: &Painter, middle: Pos2, icon: Icon, colour: Color32, size: f32) {
-    painter.rect_filled(Rect::from_center_size(middle, Vec2::splat(size)), round(size * 0.27), colour);
-    draw(painter, middle, icon, size * 0.62, 1.7, Color32::WHITE);
-}
+/// What the settings have before their words.
+pub type Sign = Icon;
+
+/// The one colour of every icon. Only logos have their own, and what says how something is.
+pub const ICON: Color32 = QUIET;
+
+pub fn sign(painter: &Painter, middle: Pos2, icon: Sign, size: f32, ink: Color32) { draw(painter, middle, icon, size * 0.92, 1.6, ink) }
 
 pub fn layout(painter: &Painter, words: &str, font: egui::FontId, wide: f32, ink: Color32) -> Arc<egui::Galley> {
     let mut job = LayoutJob::simple_singleline(words.to_owned(), font, ink);
@@ -337,7 +338,7 @@ pub fn part(ui: &egui::Ui, area: Rect) -> egui::Ui {
 }
 
 pub fn card(painter: &Painter, rect: Rect) {
-    painter.rect_filled(rect, round(13.0), CARD);
+    painter.rect_filled(rect, round(14.0), CARD);
 }
 
 /// The round tick of something that's picked, or the empty ring of what isn't.
@@ -346,28 +347,4 @@ pub fn tick(ctx: &egui::Context, painter: &Painter, middle: Pos2, size: f32, id:
     paint::circle(painter, middle, size / 2.0 - 0.8, 1.5, white(56).gamma_multiply(1.0 - there));
     painter.circle_filled(middle, size / 2.0 * (0.7 + 0.3 * there), BLUE.gamma_multiply(there));
     draw(painter, middle, Icon::Tick, size * 0.62, 2.3, Color32::WHITE.gamma_multiply(there));
-}
-
-/// A few words next to each other, one of which counts. Gives back what was pressed.
-pub fn segments(ui: &egui::Ui, end: Pos2, name: &str, words: &[&str], on: usize) -> Option<usize> {
-    let sizes: Vec<f32> = words.iter().map(|w| layout(ui.painter(), w, bold(12.5), 200.0, TEXT).size().x.ceil() + 22.0).collect();
-    let all = Rect::from_min_max(pos2(end.x - sizes.iter().sum::<f32>() - 6.0, end.y - 15.0), pos2(end.x, end.y + 15.0));
-    ui.painter().rect_filled(all, round(9.0), Color32::from_black_alpha(90));
-    let (mut left, mut pressed) = (all.left() + 3.0, None);
-    for (at, (word, wide)) in words.iter().zip(sizes).enumerate() {
-        let rect = Rect::from_min_size(pos2(left, all.top() + 3.0), vec2(wide, 24.0));
-        left += wide;
-        let answer = press(ui, rect, Id::unique((name, at)), word);
-        let there = motion::turn(ui.ctx(), answer.id.with("on"), at == on, motion::QUICK);
-        if there > 0.0 {
-            let grown = Rect::from_center_size(rect.center(), rect.size() * (0.8 + 0.2 * there));
-            ui.painter().rect_filled(grown, round(7.0), Color32::from_rgb(0x4A, 0x50, 0x54).gamma_multiply(there));
-        }
-        focused(ui.painter(), rect, 7.0, &answer);
-        write_mid(ui.painter(), rect.center(), word, bold(12.5), wide, QUIET.lerp_to_gamma(TEXT, there.max(near(ui.ctx(), &answer))));
-        if answer.clicked() {
-            pressed = Some(at);
-        }
-    }
-    pressed
 }

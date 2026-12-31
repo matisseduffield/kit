@@ -1,7 +1,7 @@
 //! Smooth, which others make: its button, its page, and what comes of them.
 
 use super::*;
-use super::{apps_page::far, film::{Film, Pick, SHAPE}, settings::Rows, window::{EDGE, TOP, banner}};
+use super::{apps_page::far, film::{Film, Pick, SHAPE}, panes::Panes, settings::buttons, window::{EDGE, TOP, banner}};
 
 #[derive(Default)]
 pub struct Smooth {
@@ -94,21 +94,22 @@ impl App {
         self.smooth.film = None;
         // One that someone put somewhere themselves isn't Kit's to take away.
         let ours = found.exe == smooth::home(&self.machine.usual());
-        let list = Rect::from_min_size(pos2(room.left(), top.bottom() + 12.0), vec2(room.width(), if ours { 2.0 } else { 1.0 } * 48.0 + 8.0));
-        debug_assert!(top.top() == TOP && list.bottom() < answer.rect.top());
-        card(ui.painter(), list);
-        let mut rows = Rows::on(ui, list.left(), list.top(), list.width());
-        if rows.switch(Icon::Windows, BLUE, "Start with Windows", found.along) && !self.smooth.is_changing() {
-            let on = !found.along;
-            if let Some(found) = &mut self.smooth.here { found.along = on }
-            let exe = found.exe.clone();
-            self.sound(Sound::Tick);
-            self.aside(move |machine| News::Along(machine.set_smooth_along(&exe, on)));
-        }
-        let does: &[&str] = if self.smooth.is_changing() { &[] } else { &["Remove"] };
-        if ours && rows.button(Icon::Trash, GREY, "Remove from this PC", does).is_some() {
-            self.smooth.going = true;
-            self.aside(move |machine| News::SmoothGone(machine.remove_smooth(&found.exe)));
-        }
+        let mut panes = Panes::new(ui, room, top.bottom() + 12.0);
+        panes.whole("", |rows| {
+            if rows.switch(Icon::Windows, "Start with Windows", &mut { found.along }) && !self.smooth.is_changing() {
+                let on = !found.along;
+                if let Some(found) = &mut self.smooth.here { found.along = on }
+                let exe = found.exe.clone();
+                self.sound(Sound::Tick);
+                self.aside(move |machine| News::Along(machine.set_smooth_along(&exe, on)));
+            }
+            let does: &[&str] = if self.smooth.is_changing() { &[] } else { &["Remove"] };
+            if ours && buttons(rows, Icon::Trash, "Remove from this PC", does).is_some() {
+                self.smooth.going = true;
+                let exe = found.exe.clone();
+                self.aside(move |machine| News::SmoothGone(machine.remove_smooth(&exe)));
+            }
+        });
+        debug_assert!(top.top() == TOP && panes.bottom() < answer.rect.top());
     }
 }
