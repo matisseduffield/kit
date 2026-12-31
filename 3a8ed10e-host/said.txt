@@ -1,0 +1,15 @@
+Thu Dec 31 15:39:39 UTC 2026
+drwxrwxrwx  4 runner runner 4096 Dec 31 15:36 ca7a6feb
+-rwxrwxrwx  1 runner runner    0 Dec 31 15:36 ca7a6feb.go
+drwxrwxrwx  4 runner runner 4096 Dec 31 15:36 e8939e0f
+-rwxrwxrwx  1 runner runner    0 Dec 31 15:36 e8939e0f.go
+drwxrwxrwx  2 runner runner 4096 Dec 31 14:58 f0452bab
+-rwxrwxrwx  1 runner runner    0 Dec 31 14:58 f0452bab.go
+drwxrwxrwx  3 runner runner 4096 Dec 31 15:12 f4f83bfb
+-rwxrwxrwx  1 runner runner    0 Dec 31 15:12 f4f83bfb.go
+3a8ed10 look
+/dev/root       145G   78G   67G  54% /
+drwxrwsrwx+  2 runner root   4096 Dec 31 15:08 f0452bab
+-rw-rw-rw-+  1 runner root      0 Dec 31 15:08 f0452bab.done
+drwxrwsrwx+  2 runner root   4096 Dec 31 15:39 f4f83bfb
+-rw-rw-rw-+  1 runner root      0 Dec 31 15:39 f4f83bfb.done

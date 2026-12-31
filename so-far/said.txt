@@ -29,3 +29,5 @@ WRONG turns it off
 ok    where Windows sees it
     find: 
 === Kit
+    there: Kit | Close | Stash: Passwords | Swap: Steam accounts | Charge: Battery | Mixer: Sound | Clips: Copied things | Scenes: Play, Work, Night | Tidy: Drives, clean up | Snap: Screenshots | Start with Windows | Coming from another PC? | Get 8 apps
+ok    Get 1 app
