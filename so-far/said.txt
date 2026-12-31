@@ -1,3 +1,17 @@
 === Stash
     in front: Stash
     Keep codes unlocked on this PC pressed: True
+    there: 
+    file tip-shown 0
+    in front: Stash
+    wrong: Stash | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | Start | I have a backup
+    right: Stash | Choose a master password | It opens everything you save here. Nobody can reset it for you, so keep a note of it somewhere safe. | Keep codes unlocked on this PC | Start with Windows | The two passwords don't match. | Start | I have a backup
+    menu: Stash | Open Stash | Quit Stash
+=== Swap
+    in front: Swap
+    there: Swap | Automatically | Just tell me | No | Add account
+    file backups 1
+    file accounts.dat 1100
+    file accounts latest.dat 1100
+    in front: Swap
+    wrong: Swap | Automatically | Just tell me | No | Unlock
