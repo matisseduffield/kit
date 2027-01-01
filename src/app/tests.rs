@@ -629,7 +629,8 @@ fn an_app_thats_opened_meanwhile_goes_on() {
 fn the_menu_takes_the_place_of_the_window() {
     let mut screen = window(Section::Settings, View::All);
     screen.open(true);
-    assert!(screen.app.panel.is_none() && screen.has("Quit Kit"), "{:?}", screen.words());
+    assert!(screen.app.panel.is_none());
+    assert_eq!(screen.words(), ["Settings", "Quit"]);
 }
 
 #[test]
@@ -1862,4 +1863,29 @@ fn the_log_starts_with_this_version() {
     let (version, line) = popup::links::newest(CHANGELOG).expect("CHANGELOG.md has no newest version");
     assert_eq!(version, VERSION, "CHANGELOG.md doesn't have this version yet");
     assert!(line.chars().count() <= 60 && !line.contains(['*', '`', '[', '#']), "{line}");
+}
+
+#[test]
+fn the_wheel_opens_the_settings_wherever_it_was() {
+    // While it's closed, over the popup, over its menu, and over the popup as it's going.
+    for before in 0..4 {
+        let mut s = popup();
+        if before > 0 {
+            s.open(before == 2);
+        }
+        if before == 3 {
+            s.app.close();
+        }
+        s.tell.send(Event::Middle).unwrap();
+        s.frame(Vec::new());
+        assert!(s.app.panel.is_some(), "{before}");
+        s.tell.send(Event::Shown).unwrap();
+        s.settle();
+        assert!(s.app.panel.is_some() && s.app.panel.as_ref().unwrap().section == Section::Settings, "{before}");
+        // Once more, and they stay on the page they're on.
+        s.app.panel.as_mut().unwrap().section = Section::About;
+        s.tell.send(Event::Middle).unwrap();
+        s.settle();
+        assert!(s.app.panel.is_some() && !(s.app.panel.as_ref().unwrap().section == Section::Settings), "{before}");
+    }
 }

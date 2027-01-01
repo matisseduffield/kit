@@ -1,5 +1,11 @@
 # What's new in Kit
 
+## 0.7.3 · 1 January 2027
+A smaller right-click menu
+- The icon's menu has Settings and Quit. Everything else is in the app itself
+- A middle click on the icon opens the settings
+- "Open on" is gone from the settings, as only the old menu used it
+
 ## 0.7.2 · 1 January 2027
 Clearer words for your backups
 - Backup says that your apps are safe, not everything on the PC

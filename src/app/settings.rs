@@ -53,7 +53,6 @@ impl App {
 
         panes.left("Kit", |rows| {
             if rows.switch(Icon::Windows, "Start with Windows", &mut { self.along }) { self.flip_along() }
-            choose(rows, Icon::Screen, "Open on", &[(First::Apps, "Apps"), (First::Backup, "Backup")], &mut self.prefs.first);
             choose(rows, Icon::Speaker, "Sounds", &[(0, "Off"), (35, "Soft"), (80, "Normal")], &mut self.prefs.sounds);
             if rows.switch(Icon::Video, "Animations", &mut { !self.prefs.still }) {
                 self.prefs.still = !self.prefs.still;

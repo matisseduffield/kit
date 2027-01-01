@@ -179,7 +179,7 @@ fn pictures() {
             screen.point(screen.place("All apps"));
             save("a2 popup", &screen);
             screen.open(true);
-            screen.point(screen.place("Open Kit"));
+            screen.point(screen.place("Settings"));
             save("a3 menu", &screen);
             let mut screen = Screen::new(2.0);
             screen.open(false);

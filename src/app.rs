@@ -14,6 +14,7 @@ use kit::{
 use popup::{
     ending,
     look::{self, BLUE, QUIET, ROOM, TEXT, WIDTH, bold, medium, white},
+    menu::{self, Choice},
     motion, notice, paint,
     platform::{self, Event, Window},
     sound::Sound,
@@ -614,6 +615,12 @@ impl App {
 
     fn take_events(&mut self) {
         while let Ok(event) = self.events.try_recv() {
+            // The wheel leads to the settings as the menu does, without showing that.
+            let wheel = event == Event::Middle;
+            if wheel && self.panel.is_some() {
+                continue;
+            }
+            let event = if wheel { Event::Opened { menu: true } } else { event };
             if matches!(event, Event::Opened { .. } | Event::Keys | Event::Due) { self.read_again() }
             match event {
                 Event::Opened { .. } | Event::Keys => {
@@ -662,6 +669,9 @@ impl App {
                     self.watch();
                 }
                 Event::Middle | Event::Locked => {}
+            }
+            if wheel {
+                self.open_window(window::Section::Settings, window::View::All);
             }
         }
         self.take_news();
@@ -754,7 +764,7 @@ impl App {
         }
         let whole = self.whole();
         let extra = self.extra();
-        let all = Rect::from_min_size(Pos2::ZERO, whole + vec2(0.0, extra)).shrink(ROOM);
+        let all = Rect::from_min_size(pos2(menu::across(&ctx, whole.x), 0.0), whole + vec2(0.0, extra)).shrink(ROOM);
         let sheet = notice::beside(&ctx, all, extra);
         let asks = notice::card_at(&ctx, all);
         let (focused, escape, beside) = ctx.input(|i| {
@@ -905,13 +915,6 @@ impl App {
         self.window.spread();
         self.size = Vec2::ZERO;
         self.ctx.request_repaint();
-    }
-
-    /// The page that the window opens on by itself.
-    fn open_usual(&mut self) {
-        if self.moving.trip.is_some() { return self.open_window(window::Section::Backup, window::View::Move) }
-        let section = match self.prefs.first { First::Apps => window::Section::Apps, First::Backup => window::Section::Backup };
-        self.open_window(section, window::View::All);
     }
 
     fn flip_along(&mut self) {
