@@ -1,0 +1,69 @@
+# What's new in Kit
+
+## 0.7.1 · 1 January 2027
+New About page, with links and what's new
+- Buttons to the website, the source code and an address to write to
+- A row that says what the newest version brought
+
+## 0.7.0 · 31 December 2026
+Choose once how you want new versions of all the apps
+- A card asks once: automatically, just tell me, or no. Nothing is looked for before you answer
+- That one answer goes for all of the apps
+- Looks right on Windows 10 too
+
+## 0.6.0 · 31 December 2026
+Settings in small groups, side by side
+- Every option is in view, with nothing behind "Advanced options"
+- One quiet grey for all icons. The apps' logos keep their colours
+- New previews for five apps
+
+## 0.5.8 · 31 December 2026
+Checks that your copies really reached Google Drive
+- "Everything is safe" only shows once every file was sent. OneDrive too
+- Until then it says "On its way", and after an hour "Not in Google Drive yet"
+- A small card by the clock says so if copies still wait after three days
+- OneDrive hasn't been tried with a real account yet
+
+## 0.5.7 · 30 December 2026
+A small card when copying has stopped
+- It comes after three days without a copy, and says why. It can be switched off
+- The moving password can be pasted in
+- Bug fixes and improvements
+
+## 0.5.6 · 30 December 2026
+Automatic updates, and far less memory
+- Once a day, and only for apps nobody is using right now. Off until you switch it on
+- Copies again soon if Google Drive starts late
+- Bug fixes and improvements
+
+## 0.5.3 · 29 December 2026
+The button says what came of checking for updates
+- The popup opens right above its icon
+- Emoji are in colour
+
+## 0.5.1 · 29 December 2026
+Backs up Charge's settings too
+- Bug fixes and improvements
+
+## 0.5.0 · 29 December 2026
+Move to a new PC
+- Kit brings back your apps and what they kept
+- Clips' history and the keys to Snap's upload places can come along, with a moving password
+
+## 0.4.1 · 29 December 2026
+Can get Smooth too, a taskbar by other people
+- New previews of Tidy and Scenes
+- Bug fixes and improvements
+
+## 0.3.2 · 28 December 2026
+See each app at work before you pick
+- Can tell you about new versions of itself. Off until you switch it on
+- Copies are checked before going back
+- Bug fixes and improvements
+
+## 0.2.1 · 28 December 2026
+The first public version
+- Get all eight apps, or just the ones you want
+- Update them from one list
+- Back up what they keep, every hour, to Google Drive, OneDrive or any folder
+- Go back to an older copy when something went wrong

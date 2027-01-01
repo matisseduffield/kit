@@ -193,33 +193,28 @@ impl App {
 
     fn about_page(&mut self, ui: &egui::Ui, room: Rect) {
         let painter = ui.painter();
-        let middle = pos2(room.center().x, 142.0);
-        mark(painter, middle, 88.0);
-        write_mid(painter, middle + vec2(0.0, 72.0), NAME, bold(22.0), 200.0, TEXT);
-        write_mid(painter, middle + vec2(0.0, 96.0), &format!("Version {VERSION}"), medium(13.0), 200.0, QUIET);
-        let here = Tool::ALL.into_iter().filter(|tool| self.is_here(*tool)).count();
-        let copies: usize = self.prefs.states.values().map(|state| state.copies).sum();
-        let place = self.prefs.place.as_ref();
-        let top = middle.y + 130.0;
+        let (buttons, spot, less) = popup::links::places(notice::has_card(&self.updates));
+        let middle = pos2(room.center().x, 136.0 + less * 0.375);
+        mark(painter, middle, 72.0);
+        write_mid(painter, middle + vec2(0.0, 55.0), NAME, bold(22.0), 200.0, TEXT);
+        write_mid(painter, middle + vec2(0.0, 77.0), &format!("Version {VERSION}"), medium(13.0), 200.0, QUIET);
+        let mut pressed = popup::links::row(ui, middle + vec2(0.0, buttons), NAME, VERSION);
+        let top = middle.y + spot;
         const WIDE: f32 = 150.0;
         let left = room.center().x - (3.0 * WIDE + 20.0) / 2.0;
         let place_of = |down: f32, high: f32| Rect::from_min_size(pos2(left, top + down), vec2(3.0 * WIDE + 20.0, high));
-        // The card for a new version takes the place of the tiles.
         if notice::has_card(&self.updates) {
             notice::card(ui, place_of(0.0, 104.0), &self.updates, NAME);
         } else {
-            for (at, (number, words)) in [(here.to_string(), "Apps"), (copies.to_string(), "Copies"), (place.map_or("Nowhere yet".into(), Place::name), "Kept in")].into_iter().enumerate() {
-                let rect = Rect::from_min_size(pos2(left + at as f32 * (WIDE + 10.0), top), vec2(WIDE, 104.0));
-                card(painter, rect);
-                match at {
-                    0 => sign(painter, rect.min + vec2(27.0, 27.0), Icon::Apps, 18.0, ICON),
-                    1 => sign(painter, rect.min + vec2(27.0, 27.0), Icon::Shield, 18.0, ICON),
-                    _ => spot(painter, rect.min + vec2(27.0, 27.0), 26.0, place.map(|place| place.kind)),
-                }
-                write(painter, rect.min + vec2(14.0, 62.0), &number, bold(17.0), WIDE - 28.0, TEXT);
-                write(painter, rect.min + vec2(14.0, 83.0), words, medium(12.5), WIDE - 28.0, QUIET);
-            }
+            pressed = pressed.or(popup::links::news(ui, place_of(0.0, popup::links::NEWS), NAME, CHANGELOG));
         }
-        if notice::switch(ui, place_of(116.0, notice::SWITCH), &self.updates) { self.sound(Sound::Tick) }
+        if notice::switch(ui, place_of(114.0 - less, notice::SWITCH), &self.updates) { self.sound(Sound::Tick) }
+        if let Some(address) = pressed {
+            // A test presses them too.
+            if !cfg!(test) {
+                popup::platform::open_page(&address);
+            }
+            self.sound(Sound::Tick);
+        }
     }
 }

@@ -28,6 +28,10 @@ Kit can also get [Smooth](https://github.com/fursonek/smooth), a taskbar by othe
 
 Windows may warn the first time, because the program isn't signed: choose **More info**, then **Run anyway**.
 
+## What's new
+
+[Every version, newest first](CHANGELOG.md).
+
 ## Build it yourself
 
 With Rust 1.95 or newer: `cargo build --release`. More in the [notes](docs/notes.md).

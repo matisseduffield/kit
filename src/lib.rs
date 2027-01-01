@@ -17,3 +17,5 @@ pub mod win;
 
 pub const NAME: &str = "Kit";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// What each version brought. The newest is on the About page.
+pub const CHANGELOG: &str = include_str!("../CHANGELOG.md");

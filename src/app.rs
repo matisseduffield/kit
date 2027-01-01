@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Color32, Id, Key, Painter, PointerButton, Pos2, Rect, Sense, Stroke, TextureHandle, Vec2, pos2, vec2};
 use kit::{
-    NAME, VERSION,
+    NAME, CHANGELOG, VERSION,
     apps::{App as Tool, Lock},
     backup::{self, Back, Copy, Done, Trouble},
     icons::Icon,

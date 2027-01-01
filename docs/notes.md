@@ -104,8 +104,27 @@ In the moving picture on the page, the app's own code drew its windows, with mad
 
 `popup/src/taskbar.rs` finds out whose bar is in use. With Windows' own the popup stays 8 px from it, also on a small screen, from under the ^ arrow, and with a bar that hides by itself or sits on another edge. White parts of the icon turn dark on a light bar. If the icon is under the ^ arrow, one message says so, once ever. With another bar, such as Smooth, none of that counts: the popup stands on the bar and the icon stays as it was.
 
+## What's new
+
+`CHANGELOG.md` has every version, newest first. It's written once and used three times: About shows the line below the newest heading,
+GitHub's release has the whole entry, and `update.txt` gets its short lines from it.
+
+- The heading is `## 0.0.0 · 1 January 2027`, and the line below it says the main thing in at most 60 characters, without markdown.
+- Then what someone notices, a line each, about five at most. New things first.
+- Small faults aren't listed one by one: "Bug fixes and improvements" covers them. One gets its own line only if people ran into it, or have to do something.
+
 ## A release
 
 1. A tag such as `v0.2.1` makes GitHub test, build and put up a draft, which nobody else sees. The build's log has the SHA-256 of `Kit.exe`.
 2. On the PC with the key, `Kit.exe` from the draft is compared with that and signed, which makes `update.txt`. That goes on the draft.
 3. Only then the draft becomes the latest release.
+
+## The links in About
+
+Below the version are the app's page on taskbar.cc, its source code and an address to write to (`popup/src/links.rs`, the same file in every app).
+The app itself doesn't go online for them: a press hands the address to the browser, or to whatever someone writes mail with. As not every
+PC has that, the button then shows the address for a few seconds.
+
+The row below them says what the newest version brought: the first line of `CHANGELOG.md`, which is built into the program. A press
+opens the whole list on GitHub. A test holds that the list starts with the version in `Cargo.toml`. While a new version waits, its card
+has that place.
