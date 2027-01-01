@@ -242,7 +242,7 @@ impl App {
 
     pub(super) fn summary(&self) -> Summary {
         let Some(place) = &self.prefs.place else {
-            return Summary { kind: None, colour: TEAL, words: "Keep them safe".into(), below: "Pick where copies go".into(), since: None, way: None };
+            return Summary { kind: None, colour: TEAL, words: "Keep your apps safe".into(), below: "Pick where copies go".into(), since: None, way: None };
         };
         let (kept, name) = (self.expected(), place.name());
         let bad: Vec<Tool> = kept.iter().copied().filter(|tool| self.trouble(*tool).is_some()).collect();
@@ -274,11 +274,11 @@ impl App {
             None if (!self.keeping.asked || self.keeping.asking) && kept.iter().any(|tool| self.sent(*tool) == Sent::Unasked) => (TEAL, "Looking".into(), name, None),
             None if !kept.iter().all(|tool| self.is_there(*tool)) => {
                 way = Some(Way::Unknown);
-                (TEAL, "Everything is copied".into(), "Can’t see if it was sent".into(), None)
+                (TEAL, "Your apps are copied".into(), "Can’t see if it was sent".into(), None)
             }
             None => {
                 way = kept.iter().any(|tool| self.sent(*tool) == Sent::Yes).then_some(Way::There);
-                (TEAL, "Everything is safe".into(), format!("{name}, {}", ago(oldest.unwrap_or(0), self.now())), oldest)
+                (TEAL, "Your apps are safe".into(), format!("{name}, {}", ago(oldest.unwrap_or(0), self.now())), oldest)
             }
         };
         Summary { kind: Some(place.kind), colour, words, below, since, way }

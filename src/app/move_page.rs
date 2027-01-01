@@ -624,9 +624,9 @@ impl App {
         write_mid(ui.painter(), pos2(middle, 508.0), &more, medium(13.0), 560.0, QUIET);
         let several = self.moving.olds.as_ref().is_some_and(|all| all.len() > 1);
         let first = !self.prefs.started;
-        let links: Vec<&str> = [(first, "Start fresh"), (several, "Another PC"), (!first, "Not now")].into_iter().filter_map(|(on, words)| on.then_some(words)).collect();
+        let links: Vec<&str> = [(first, "Start without it"), (several, "Another PC"), (!first, "Not now")].into_iter().filter_map(|(on, words)| on.then_some(words)).collect();
         match words_row(ui, pos2(middle, 541.0), &links) {
-            Some("Start fresh") => return self.turn_to(Section::Apps, View::Welcome),
+            Some("Start without it") => return self.turn_to(Section::Apps, View::Welcome),
             Some("Not now") => { self.leave_view(); return }
             Some(_) => {
                 self.moving.at = (self.moving.at + 1) % self.moving.olds.as_ref().map_or(1, Vec::len);

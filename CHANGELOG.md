@@ -1,5 +1,11 @@
 # What's new in Kit
 
+## 0.7.2 · 1 January 2027
+Clearer words for your backups
+- Backup says that your apps are safe, not everything on the PC
+- Locked copies show how many there are
+- Removing an app says that what you saved in it stays
+
 ## 0.7.1 · 1 January 2027
 New About page, with links and what's new
 - Buttons to the website, the source code and an address to write to

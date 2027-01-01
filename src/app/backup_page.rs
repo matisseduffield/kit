@@ -66,9 +66,9 @@ impl App {
                 _ if self.prefs.place.is_none() || state.copies == 0 => (None, "No copies yet".into()),
                 _ if self.way(tool) == Way::Going => (None, "On its way".into()),
                 _ if self.way(tool) == Way::Stuck => (None, "Not sent yet".into()),
-                (Lock::Password, _) => (Some(Icon::Lock), "Locked".into()),
-                (Lock::Here, _) if self.moving.on => (Some(Icon::Lock), "Locked".into()),
-                (Lock::Here, _) => (Some(Icon::Screen), "Opens on this PC".into()),
+                (Lock::Password, _) => (Some(Icon::Lock), copies(state.copies)),
+                (Lock::Here, _) if self.moving.on => (Some(Icon::Lock), copies(state.copies)),
+                (Lock::Here, _) => (Some(Icon::Screen), "Only opens here".into()),
                 (Lock::None, _) => (None, copies(state.copies)),
             };
             let line = foot - vec2(0.0, 18.0);

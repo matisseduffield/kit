@@ -195,7 +195,7 @@ fn file(screen: &Screen, tool: Tool, name: &str) -> Vec<u8> { fs::read(screen.pc
 #[test]
 fn the_popup_says_what_matters() {
     let mut screen = popup();
-    for words in ["Everything is safe", "20 minutes ago", "All apps"] { assert!(screen.has(words), "{words} isn't in {:?}", screen.words()) }
+    for words in ["Your apps are safe", "20 minutes ago", "All apps"] { assert!(screen.has(words), "{words} isn't in {:?}", screen.words()) }
     let sheet = Rect::from_min_size(Pos2::ZERO, screen.size()).shrink(ROOM);
     assert!(screen.texts.iter().all(|(_, r)| r.left() >= sheet.left() && r.right() <= sheet.right()));
     assert!(!screen.has("Update"), "nothing's known about new versions until someone asks");
@@ -290,7 +290,7 @@ fn another_stick_in_the_same_place_gets_nothing_by_itself() {
     // Unless someone wants that.
     screen.app.copy_all(true);
     screen.settle();
-    assert!(d.join(backup::PLACE).join("DESKTOP/Stash").is_dir() && screen.has("Everything is safe"));
+    assert!(d.join(backup::PLACE).join("DESKTOP/Stash").is_dir() && screen.has("Your apps are safe"));
 }
 
 #[test]
@@ -344,11 +344,11 @@ fn nothing_is_copied_until_a_place_was_chosen() {
     screen.app.copy_if_due();
     screen.settle();
     assert!(!screen.pc.google().join(backup::PLACE).exists());
-    screen.press("Keep them safe");
+    screen.press("Keep your apps safe");
     assert!(screen.has("Where should copies go?") && screen.has("809 GB free"));
     screen.press("D:");
     screen.press("Use D:");
-    assert!(screen.has("Everything is safe") && screen.has("D:, just now"), "{:?}", screen.words());
+    assert!(screen.has("Your apps are safe") && screen.has("D:, just now"), "{:?}", screen.words());
     assert!(screen.pc.home.join("D").join(backup::PLACE).join("DESKTOP/Stash").is_dir() && !screen.pc.google().join(backup::PLACE).exists());
 }
 
@@ -372,7 +372,7 @@ fn the_first_time_goes_from_the_apps_to_the_place() {
     assert!(screen.has("Apps") && screen.app.prefs.started && screen.app.prefs.place.is_none());
     screen.app.close();
     screen.open(false);
-    assert!(screen.has("Keep them safe"), "it doesn't start over");
+    assert!(screen.has("Keep your apps safe"), "it doesn't start over");
 }
 
 #[test]
@@ -395,7 +395,7 @@ fn kit_starts_with_windows_too_if_thats_what_was_picked() {
     screen.open(false);
     screen.settle();
     screen.press("Use Google Drive");
-    assert!(!screen.app.along && screen.has("Everything is safe") && screen.has("Kit doesn’t start with Windows yet"));
+    assert!(!screen.app.along && screen.has("Your apps are safe") && screen.has("Kit doesn’t start with Windows yet"));
     screen.app.prefs.often = Often::ByHand;
     screen.settle();
     assert!(!screen.has("Kit doesn’t start with Windows yet"));
@@ -761,7 +761,7 @@ fn the_page_of_an_app_does_what_it_says() {
     assert_eq!(screen.app.prefs.left_out, [Tool::Scenes]);
     screen.press("Back up");
     screen.press("Remove");
-    assert!(screen.has("Remove Scenes?") && screen.has("What it keeps stays on this PC"));
+    assert!(screen.has("Remove Scenes?") && screen.has("What you saved in it stays"));
     screen.press("Cancel");
     assert!(!done(&screen).contains(&"recycle Scenes".to_owned()));
     screen.press("Remove");
@@ -944,7 +944,7 @@ fn it_says_what_is_wrong_and_once_that_copying_stopped() {
     screen.pc.change(Tool::Charge, 4);
     screen.app.copy_if_due();
     screen.settle();
-    assert!(!screen.app.prefs.told && screen.has("Everything is safe"));
+    assert!(!screen.app.prefs.told && screen.has("Your apps are safe"));
 }
 
 #[test]
@@ -957,7 +957,7 @@ fn a_clock_that_was_ahead_for_a_moment_stops_no_copies() {
     // It's right again.
     screen.app.frozen = Some(now + 3600);
     screen.settle();
-    assert!(!screen.has("Everything is safe"), "nobody knows that by now");
+    assert!(!screen.has("Your apps are safe"), "nobody knows that by now");
     screen.app.copy_if_due();
     screen.settle();
     assert_eq!(screen.app.prefs.states[&Tool::Mixer].sure, now + 3600, "{:?}", screen.words());
@@ -1067,7 +1067,7 @@ fn a_place_that_never_answers_is_said() {
     // One that goes on after all is fine again.
     screen.app.copied_all(false);
     look(&mut screen);
-    assert!(screen.has("Everything is safe") && !screen.app.prefs.told, "{:?}", screen.words());
+    assert!(screen.has("Your apps are safe") && !screen.app.prefs.told, "{:?}", screen.words());
     assert!(card::THERE.with_borrow(Option::is_none), "it isn't so any more");
 }
 
@@ -1085,7 +1085,7 @@ fn a_place_that_comes_a_little_later_is_tried_again_soon() {
     screen.app.frozen = Some(screen.pc.now + 5 * DAY + 120);
     screen.app.copy_if_due();
     screen.settle();
-    assert!(screen.has("Everything is safe") && !screen.app.prefs.told);
+    assert!(screen.has("Your apps are safe") && !screen.app.prefs.told);
     assert_eq!(screen.app.next_look(), 50 * 60_000);
     // One that never comes is tried less and less.
     fs::rename(screen.pc.google(), screen.pc.home.join("gone")).unwrap();
@@ -1570,7 +1570,7 @@ fn history(screen: &Screen) -> Option<String> { kit::moving::read_made_up_clips(
 #[test]
 fn everything_comes_back_on_a_new_pc() {
     let mut screen = moved(1.0, true);
-    assert!(screen.has("Bring it all back?") && screen.has("STUDIO") && screen.has("Start fresh"), "{:?}", screen.words());
+    assert!(screen.has("Bring it all back?") && screen.has("STUDIO") && screen.has("Start without it"), "{:?}", screen.words());
     assert!(done(&screen).is_empty(), "nothing happens by itself");
     screen.press("Bring it all back");
     // The two that need it wait, and Stash is there already.
@@ -1600,7 +1600,7 @@ fn everything_comes_back_on_a_new_pc() {
     let door = fs::read(own.join("moving.key")).unwrap();
     assert!(kit::moving::open_door(&door, PASSWORD).is_ok());
     screen.press("Backup");
-    assert!(screen.has("Everything is safe") && screen.has("Ready"), "{:?}", screen.words());
+    assert!(screen.has("Your apps are safe") && screen.has("Ready"), "{:?}", screen.words());
 }
 
 #[test]
@@ -1734,7 +1734,7 @@ fn copies_somewhere_else_can_be_pointed_to() {
     screen.press("Another folder");
     screen.press("Look there");
     assert!(screen.has("Bring it all back?") && screen.has("DESKTOP"), "{:?}", screen.words());
-    screen.press("Start fresh");
+    screen.press("Start without it");
     assert!(screen.has("Pick your apps"));
 }
 
@@ -1753,7 +1753,7 @@ fn its_only_safe_once_it_was_sent() {
     *screen.pc.sent.lock().unwrap() = Sent::Yes;
     screen.tell(Event::Due);
     screen.settle();
-    assert!(screen.has("Everything is safe"), "{:?}", screen.words());
+    assert!(screen.has("Your apps are safe"), "{:?}", screen.words());
     assert_eq!(screen.app.next_look(), 50 * 60_000);
     // It's remembered, but not before the popup is closed.
     screen.app.close();
@@ -1785,7 +1785,7 @@ fn what_takes_too_long_is_said() {
     assert!(screen.app.prefs.told);
     *screen.pc.sent.lock().unwrap() = Sent::Yes;
     due(&mut screen, 4 * DAY + 60);
-    assert!(screen.has("Everything is safe") && !screen.app.prefs.told && card::THERE.with_borrow(Option::is_none), "{:?}", screen.words());
+    assert!(screen.has("Your apps are safe") && !screen.app.prefs.told && card::THERE.with_borrow(Option::is_none), "{:?}", screen.words());
 }
 
 #[test]
@@ -1793,7 +1793,7 @@ fn what_nobody_knows_isnt_called_safe() {
     let mut screen = kept(1.0, 2);
     *screen.pc.sent.lock().unwrap() = Sent::Unsure;
     screen.open(false);
-    assert!(screen.has("Everything is copied") && screen.has("Can’t see if it was sent"), "{:?}", screen.words());
+    assert!(screen.has("Your apps are copied") && screen.has("Can’t see if it was sent"), "{:?}", screen.words());
     assert!(screen.app.next_look() > 60_000, "asking again soon doesn't help");
     // Without Google's program it's sure that nothing is sent.
     screen.pc.asleep.store(true, Relaxed);
@@ -1817,9 +1817,9 @@ fn nothing_has_to_be_sent_from_another_drive() {
     let d = screen.pc.home.join("D");
     screen.open(false);
     go(&mut screen, Spot::Drive('D'), d.clone());
-    assert!(screen.has("Everything is safe"), "{:?}", screen.words());
+    assert!(screen.has("Your apps are safe"), "{:?}", screen.words());
     go(&mut screen, Spot::Folder, d.join("Copies"));
-    assert!(screen.has("Everything is safe"), "{:?}", screen.words());
+    assert!(screen.has("Your apps are safe"), "{:?}", screen.words());
     // A folder that someone picked can be one of Google's too.
     let inside = screen.pc.google().join("Mine");
     go(&mut screen, Spot::Folder, inside);
@@ -1830,7 +1830,7 @@ fn nothing_has_to_be_sent_from_another_drive() {
 fn an_answer_from_before_copying_doesnt_count() {
     let mut screen = kept(1.0, 2);
     screen.open(false);
-    assert!(screen.has("Everything is safe"));
+    assert!(screen.has("Your apps are safe"));
     // It was asked, then something was copied, and only then the answer came.
     screen.app.keeping.asking = true;
     screen.pc.change(Tool::Mixer, 7);
@@ -1839,7 +1839,7 @@ fn an_answer_from_before_copying_doesnt_count() {
     screen.settle();
     screen.app.known(&screen.pc.google(), Some((Tool::ALL.into_iter().map(|tool| (tool, Sent::Yes)).collect(), true)));
     screen.wait(0.1);
-    assert!(!screen.has("Everything is safe"), "{:?}", screen.words());
+    assert!(!screen.has("Your apps are safe"), "{:?}", screen.words());
     screen.settle();
     assert!(screen.has("On its way"), "{:?}", screen.words());
 }

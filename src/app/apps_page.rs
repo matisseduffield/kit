@@ -188,7 +188,7 @@ impl App {
         let sure = self.panel.as_ref().is_some_and(|panel| panel.sure) && !changing;
         let newer = self.newer(tool).cloned();
         let (words, below) = match &newer {
-            _ if sure => (format!("Remove {}?", tool.name()), "What it keeps stays on this PC".to_owned()),
+            _ if sure => (format!("Remove {}?", tool.name()), "What you saved in it stays".to_owned()),
             Some(newer) => (format!("{} is here", newer.version), if newer.says.is_empty() { format!("You have {}", found.version) } else { newer.says.clone() }),
             None => (tool.does().to_owned(), if found.version.is_empty() { String::new() } else { format!("Version {}", found.version) }),
         };
