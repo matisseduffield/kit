@@ -5,6 +5,7 @@ pub mod card;
 #[cfg(windows)]
 pub mod careful;
 pub mod ending;
+pub mod links;
 pub mod look;
 pub mod motion;
 pub mod notice;
