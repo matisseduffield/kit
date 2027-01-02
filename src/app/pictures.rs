@@ -388,13 +388,31 @@ fn someones_taskbar() {
     let mut screen = kept(2.0, 9);
     for name in [kit::smooth::NAME, kit::smooth::THEIRS] {
         let exe = screen.pc.home.join("Documents").join(name).join(format!("{}.exe", name.to_lowercase()));
-        *screen.pc.smooth.lock().unwrap() = Some(kit::machine::Found { exe, version: "1.0.0".into(), along: true });
+        *screen.pc.smooth.lock().unwrap() = Some(kit::machine::Found { exe, version: kit::smooth::version(), along: true });
         for (what, view) in [("apps", View::All), ("page", View::Smooth)] {
             screen.window(Section::Apps, view);
             screen.settle();
             screen.wait(1.0);
             screen.paper.draw(&screen.ctx, screen.size(), 2.0, WALL).save(folder.join(format!("h {name} {what}.png"))).unwrap();
         }
+    }
+}
+
+/// A new Kit in the list of the apps: `KIT_PICTURES=<folder> cargo test kit_in_the_list -- --ignored`
+#[test]
+#[ignore = "only when pictures are wanted"]
+fn kit_in_the_list() {
+    use super::tests::kept;
+    use renew::Stage;
+    use window::{Section, View};
+    let folder = PathBuf::from(std::env::var_os("KIT_PICTURES").expect("KIT_PICTURES says where they go"));
+    let mut screen = kept(2.0, 9);
+    screen.window(Section::Apps, View::All);
+    for (name, stage) in [("found", Stage::Found), ("getting", Stage::Getting(62)), ("trouble", Stage::Trouble("No internet".into()))] {
+        super::tests::found(&screen, stage);
+        screen.settle();
+        screen.wait(1.0);
+        screen.paper.draw(&screen.ctx, screen.size(), 2.0, WALL).save(folder.join(format!("i kit {name}.png"))).unwrap();
     }
 }
 

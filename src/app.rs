@@ -8,7 +8,7 @@ use kit::{
     icons::Icon,
     machine::{self, ELSEWHERE, Found, Machine, Newer, Offer, Progress, USED, home_of, is_newer, wall},
     moving::{self, Old},
-    prefs::{First, Kind as Spot, Often, Place, Prefs},
+    prefs::{Kind as Spot, Often, Place, Prefs},
     smooth,
 };
 use popup::{
@@ -70,7 +70,8 @@ enum News {
     Renew(HashMap<Tool, Found>),
     Offers(Vec<Offer>),
     /// Whether someone asked for it, and what's newest.
-    Newest(bool, Result<(HashMap<Tool, Newer>, Vec<Tool>), String>),
+    /// The last is what came of asking about Kit itself, if someone wanted to know.
+    Newest(bool, Result<(HashMap<Tool, Newer>, Vec<Tool>), String>, Option<Result<(), String>>),
     Got(Tool, Result<PathBuf, String>),
     Along(Result<(), String>),
     Removed(Tool, Result<(), String>),
@@ -378,7 +379,20 @@ impl App {
         });
     }
 
-    fn fetch_all(&mut self) { self.updates().into_iter().for_each(|tool| self.fetch(tool, None)) }
+    /// Kit itself is put in place once the others are.
+    fn fetch_all(&mut self) {
+        self.updates().into_iter().for_each(|tool| self.fetch(tool, None));
+        if self.own_waits() { self.updates.get() }
+    }
+
+    /// Whether there's a newer Kit, also one that was put off or is on its way.
+    fn own_newer(&self) -> bool { self.updates.release().is_some() }
+
+    /// Whether there's a newer Kit that only has to be pressed.
+    fn own_waits(&self) -> bool {
+        use renew::Stage;
+        self.own_newer() && !self.updates.is_put_off() && matches!(self.updates.stage(), Stage::Found | Stage::Quiet | Stage::Trouble(_) | Stage::Done)
+    }
 
     /// Whether new versions may be put in place by themselves just now. Not while Kit is open: then it's up to whoever is looking at it.
     fn may_renew(&self) -> bool {
@@ -421,11 +435,16 @@ impl App {
         if self.getting.is_empty() && self.updates.stage() == renew::Stage::Found { self.updates.get() }
     }
 
+    /// `sure` is whether someone pressed for it. Then Kit asks about itself as well, which it does by itself otherwise.
     fn check(&mut self, sure: bool) {
         if self.checking || !self.machine.can_get() { return }
         self.checking = true;
         if sure { self.toast = None }
-        self.aside(move |machine| News::Newest(sure, machine.newest()));
+        let own = sure.then(|| self.updates.asker());
+        self.aside(move |machine| std::thread::scope(|both| {
+            let own = own.map(|own| both.spawn(own));
+            News::Newest(sure, machine.newest(), own.map(|own| own.join().unwrap_or_else(|_| Err("That didn’t work".into()))))
+        }));
     }
 
     fn start(&mut self, tool: Tool) {
@@ -476,7 +495,7 @@ impl App {
                 }
                 News::Renew(found) => self.renew_these(found),
                 News::Offers(offers) => self.offered(offers),
-                News::Newest(sure, end) => {
+                News::Newest(sure, end, own) => {
                     self.checking = false;
                     match end {
                         Ok((mut newest, silent)) => {
@@ -485,12 +504,13 @@ impl App {
                             self.prefs.newest = newest;
                             if silent.is_empty() { self.prefs.checked = self.now() }
                             self.keep_prefs();
+                            let silent: Vec<_> = silent.iter().map(|tool| tool.name()).chain(own.is_some_and(|own| own.is_err()).then_some(NAME)).collect();
                             if sure && !silent.is_empty() {
-                                self.say_bad(if let [one] = silent[..] { format!("{} couldn’t be checked", one.name()) } else { format!("{} apps couldn’t be checked", silent.len()) });
+                                self.say_bad(if let [one] = silent[..] { format!("{one} couldn’t be checked") } else { format!("{} apps couldn’t be checked", silent.len()) });
                                 continue;
                             }
                             // Without a single signed version nobody can say that it's the newest that's here.
-                            if sure && self.prefs.newest.is_empty() { self.say("No updates yet") } else if sure && self.updates().is_empty() { self.say("Everything is up to date") }
+                            if sure && self.updates().is_empty() && !self.own_newer() { self.say(if self.prefs.newest.is_empty() { "No updates yet" } else { "Everything is up to date" }) }
                         }
                         Err(why) if sure => self.say_bad(why),
                         Err(_) => {}

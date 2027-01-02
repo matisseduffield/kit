@@ -485,6 +485,59 @@ fn what_came_of_checking_is_said_by_the_button_and_nowhere_else() {
 }
 
 #[test]
+fn checking_asks_about_kit_too_and_shows_a_new_one_in_the_list() {
+    use renew::Stage;
+    let mut screen = window(Section::Apps, View::All);
+    for newer in screen.pc.newest.lock().unwrap().values_mut() { newer.version = "0.0.1".into() }
+    let inside = |screen: &Screen| screen.texts.iter().all(|(_, at)| at.bottom() < WINDOW.y - 20.0 || at.right() < window::SIDE);
+    // It's only asked about when someone presses.
+    screen.app.updates.pretend_next(Ok(Some("9.8.7")));
+    screen.app.check(false);
+    screen.settle();
+    assert!(!screen.app.own_newer() && !screen.has(apps_page::OWN), "{:?}", screen.words());
+    screen.press("Check for updates");
+    assert!(screen.has(apps_page::OWN) && screen.has(kit::VERSION) && screen.has("Update") && screen.has("Update all") && screen.has("1"), "{:?}", screen.words());
+    assert!(!screen.has("Everything is up to date") && !screen.app.updates.on() && inside(&screen), "{:?}", screen.words());
+    // Its row leads to what's new in it, its button gets it.
+    screen.press(apps_page::OWN);
+    assert_eq!(screen.app.panel.as_ref().unwrap().section, Section::About);
+    screen.press("Apps");
+    screen.press("Update");
+    assert_eq!(screen.app.updates.stage(), Stage::Getting(0));
+    assert!(!screen.has("Update") && !screen.has("Update all"), "{:?}", screen.words());
+    found(&screen, Stage::Trouble("No internet".into()));
+    screen.settle();
+    screen.press("Again");
+    assert_eq!(screen.app.updates.stage(), Stage::Getting(0));
+}
+
+#[test]
+fn update_all_takes_kit_along() {
+    let mut screen = window(Section::Apps, View::All);
+    screen.app.updates.pretend_next(Ok(Some("9.8.7")));
+    screen.press("Check for updates");
+    assert!(screen.has("3"), "{:?}", screen.words());
+    screen.press("Update all");
+    assert!(done(&screen).contains(&"get Snap".to_owned()) && screen.app.updates.stage() == renew::Stage::Getting(0));
+}
+
+#[test]
+fn a_kit_that_couldnt_be_checked_isnt_up_to_date() {
+    let mut screen = window(Section::Apps, View::All);
+    for newer in screen.pc.newest.lock().unwrap().values_mut() { newer.version = "0.0.1".into() }
+    screen.app.updates.pretend_next(Err("No internet"));
+    screen.press("Check for updates");
+    assert!(screen.has("Kit couldn’t be checked") && !screen.has("Everything is up to date"), "{:?}", screen.words());
+    screen.hush();
+    // Later leaves it in the list, but the button looks again.
+    screen.app.updates.pretend_next(Ok(Some("9.8.7")));
+    screen.press("Check for updates");
+    screen.app.updates.not_now();
+    screen.settle();
+    assert!(screen.has(apps_page::OWN) && screen.has("Check for updates") && !screen.has("Update all"), "{:?}", screen.words());
+}
+
+#[test]
 fn update_all_isnt_pressed_by_a_second_click_on_checking() {
     let mut screen = window(Section::Apps, View::All);
     let at = screen.place("Check for updates");
@@ -1411,12 +1464,12 @@ fn terrace_is_got_opened_and_goes_when_it_says_so() {
     let mut screen = window(Section::Apps, View::All);
     assert!(screen.has(smooth::NAME) && screen.has("Get") && !screen.has(smooth::CREDIT), "{:?}", screen.words());
     screen.click(smooths_button(&screen));
-    assert!(screen.has("Terrace is ready") && screen.has("1.0.0") && !screen.has("Get"), "{:?}", screen.words());
+    assert!(screen.has("Terrace is ready") && screen.has(&smooth::version()) && !screen.has("Get"), "{:?}", screen.words());
     assert_eq!(done(&screen), ["get Terrace"]);
     assert!(!screen.pc.smooth().unwrap().along, "only if it was asked");
     screen.press(smooth::NAME);
     assert_eq!(screen.app.panel.as_ref().unwrap().view, View::Smooth);
-    assert!(screen.has("Version 1.0.0") && screen.has(smooth::CREDIT));
+    assert!(screen.has(&format!("Version {}", smooth::version())) && screen.has(smooth::CREDIT));
     screen.press("Start with Windows");
     assert!(screen.pc.smooth().unwrap().along);
     // It asks by itself. After a no it's still there.

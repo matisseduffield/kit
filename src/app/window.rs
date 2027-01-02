@@ -2,7 +2,7 @@
 
 use super::*;
 
-const SIDE: f32 = 192.0;
+pub(super) const SIDE: f32 = 192.0;
 pub(super) const EDGE: f32 = 24.0;
 pub(super) const TOP: f32 = 66.0;
 const BAR: Color32 = Color32::from_rgb(0x1B, 0x1D, 0x1F);
@@ -166,7 +166,7 @@ impl App {
         mark(painter, pos2(33.0, 33.0), 28.0);
         write(painter, pos2(56.0, 33.0), NAME, bold(16.0), 100.0, TEXT);
         let now = self.panel.as_ref().map(|panel| panel.section);
-        let new = self.updates().len();
+        let new = self.updates().len() + usize::from(self.own_waits());
         let rows = [
             (Section::Apps, 61.0, Icon::Apps, "Apps", if new > 0 { new.to_string() } else { String::new() }),
             (Section::Backup, 97.0, Icon::Shield, "Backup", String::new()),

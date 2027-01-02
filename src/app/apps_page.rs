@@ -3,9 +3,10 @@
 use super::*;
 use super::{keeping::{ago, copies}, panes::{End, Panes}, settings::buttons, window::{EDGE, Section, TOP, View, banner, title, two}};
 
-/// How high an app is in the list, and how high if Terrace has its card below.
-const ROW: f32 = 59.0;
-const LESS: f32 = 52.0;
+/// How high an app is in the list, by how many have a card below: Terrace, and Kit itself while there's a new one.
+const ROWS: [f32; 3] = [59.0, 52.0, 47.0];
+/// What Kit does, in its own row.
+pub(super) const OWN: &str = "Updates, backups";
 
 /// How far getting something is, where its button was.
 pub(super) fn far(ui: &egui::Ui, rect: Rect, name: &str, progress: &Progress) {
@@ -68,7 +69,7 @@ impl App {
         let ctx = ui.ctx();
         let face = if let Some((toast, _)) = self.toast_now(ctx) {
             Face::Says(toast.words.clone(), toast.bad)
-        } else if self.updates().iter().any(|tool| !self.getting.contains_key(tool)) {
+        } else if self.own_waits() || self.updates().iter().any(|tool| !self.getting.contains_key(tool)) {
             Face::All
         } else if self.checking {
             Face::Checking
@@ -130,34 +131,51 @@ impl App {
         }
     }
 
+    /// The same for Kit itself. What it's doing is on About too.
+    fn own_deed(&self, ui: &egui::Ui, rect: Rect) {
+        use renew::Stage;
+        let part = match self.updates.stage() {
+            Stage::Getting(percent) => u32::from(percent) * 10,
+            Stage::Ready | Stage::Starting => 1000,
+            stage => {
+                let words = if matches!(stage, Stage::Trouble(_)) { "Again" } else { "Update" };
+                if button(ui, rect, Id::unique(("deed", NAME)), words, None, Kind::Blue, true) { self.updates.get() }
+                return;
+            }
+        };
+        far(ui, rect, NAME, &Progress { part: part.into(), ..Default::default() });
+    }
+
     pub(super) fn apps_page(&mut self, ui: &egui::Ui, room: Rect) {
         let ctx = ui.ctx().clone();
         title(ui, room, "Apps");
         // Beside the button that closes the window.
         let end = pos2(room.right() - 34.0, 33.0);
         self.corner(ui, end);
-        let more = self.offers_smooth();
-        let high = if more { LESS } else { ROW };
+        let (more, own) = (self.offers_smooth(), self.own_newer());
+        let extra = usize::from(more) + usize::from(own);
+        let high = ROWS[extra];
         let list = Rect::from_min_size(pos2(room.left(), TOP), vec2(room.width(), 8.0 * high + 8.0));
         card(ui.painter(), list);
-        // The one that isn't ours has a card of its own.
-        let below = Rect::from_min_size(list.left_bottom() + vec2(0.0, 10.0), vec2(list.width(), high + 4.0));
-        if more { card(ui.painter(), below) }
+        // What isn't one of the small ones has a card of its own.
+        let below = Rect::from_min_size(list.left_bottom() + vec2(0.0, 10.0), vec2(list.width(), extra as f32 * high + 4.0));
+        if extra > 0 { card(ui.painter(), below) }
         // What every row has: where it is, how far it has come in, and whether it's been pressed.
-        let row = |n: usize, name: &str, does: &str, logo: &'static [u8], opens: bool| {
+        let row = |n: usize, name: &str, does: &str, logo: Option<&'static [u8]>, opens: bool| {
             let there = enter(self.entering, n + 1);
-            let top = if n < Tool::ALL.len() { list.top() + 4.0 + n as f32 * high } else { below.top() + 2.0 };
+            let top = if n < Tool::ALL.len() { list.top() + 4.0 + n as f32 * high } else { below.top() + 2.0 + (n - Tool::ALL.len()) as f32 * high };
             let rect = Rect::from_min_size(pos2(list.left(), top + motion::near(&ctx, 10.0 * (1.0 - there))), vec2(list.width(), high));
             let mut row = part(ui, rect);
             row.multiply_opacity(there);
             let answer = press(&row, rect, Id::unique(("app", name)), name);
             let painter = row.painter();
-            if n > 0 && n < Tool::ALL.len() { painter.hline(rect.left() + 65.0..=rect.right() - 14.0, rect.top(), Stroke::new(1.0, white(14))); }
+            if n > 0 && n != Tool::ALL.len() { painter.hline(rect.left() + 65.0..=rect.right() - 14.0, rect.top(), Stroke::new(1.0, white(14))); }
             if opens {
                 glow(painter, rect.shrink2(vec2(4.0, 2.0)), 10.0, 12, near(&ctx, &answer));
                 focused(painter, rect.shrink2(vec2(4.0, 2.0)), 10.0, &answer);
             }
-            picture(painter, rect.left_center() + vec2(33.0, 0.0), 38.0, logo);
+            let middle = rect.left_center() + vec2(33.0, 0.0);
+            if let Some(logo) = logo { picture(painter, middle, 38.0, logo) } else { mark(painter, middle, 38.0) }
             let left = rect.left_center() + vec2(65.0, 0.0);
             write(painter, left - vec2(0.0, 9.0), name, bold(14.5), 240.0, TEXT);
             write(painter, left + vec2(0.0, 9.5), does, medium(12.5), 240.0, QUIET);
@@ -167,8 +185,9 @@ impl App {
             let words = write_to(row.painter(), button.left_center() - vec2(17.0, 0.0), version, medium(13.0), 80.0, if fresh { TEXT } else { QUIET });
             if fresh { row.painter().circle_filled(words.left_center() - vec2(10.0, 0.0), 3.5, BLUE); }
         };
-        let rows: Vec<_> = Tool::ALL.into_iter().enumerate().map(|(n, tool)| (tool, row(n, tool.name(), tool.does(), tool.picture(), self.is_here(tool)))).collect();
-        let last = more.then(|| row(Tool::ALL.len(), self.smooth.name(), smooth::DOES, self.smooth.picture(), true));
+        let rows: Vec<_> = Tool::ALL.into_iter().enumerate().map(|(n, tool)| (tool, row(n, tool.name(), tool.does(), Some(tool.picture()), self.is_here(tool)))).collect();
+        let last = more.then(|| row(Tool::ALL.len(), self.smooth.name(), smooth::DOES, Some(self.smooth.picture()), true));
+        let own = own.then(|| row(Tool::ALL.len() + usize::from(more), NAME, OWN, None, true));
         for (tool, (row, button, pressed)) in rows {
             if let Some(found) = self.get(tool) { version(&row, button, &found.version, self.prefs.fresh.contains(&tool)) }
             self.deed(&row, button, tool);
@@ -178,6 +197,12 @@ impl App {
             if let Some(found) = &self.smooth.here { version(&row, button, &found.version, false) }
             self.smooth_deed(&row, button);
             if pressed && self.panel.is_some() { self.turn_to(Section::Apps, View::Smooth) }
+        }
+        if let Some((row, button, pressed)) = own {
+            version(&row, button, VERSION, false);
+            self.own_deed(&row, button);
+            // What's new in it is there.
+            if pressed && self.panel.is_some() { self.turn_to(Section::About, View::All) }
         }
     }
 

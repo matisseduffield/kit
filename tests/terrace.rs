@@ -59,7 +59,7 @@ fn terrace_comes_as_it_was_published_and_goes_again() {
 
     assert_eq!(get().unwrap(), home);
     let found = pc.smooth().unwrap();
-    assert_eq!((found.exe.as_path(), found.version.as_str(), found.along), (home.as_path(), "1.0.0", false));
+    assert_eq!((found.exe.as_path(), found.version.as_str(), found.along), (home.as_path(), smooth::version().as_str(), false));
     assert_eq!(fs::metadata(&home).unwrap().len(), smooth::SIZE);
     let left: Vec<_> = fs::read_dir(local().join("terrace").join("update")).into_iter().flatten().flatten().map(|e| e.path()).collect();
     assert!(left.is_empty(), "{left:?}");

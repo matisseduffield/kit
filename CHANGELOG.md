@@ -1,5 +1,10 @@
 # What's new in Kit
 
+## 0.8.1 · 2 January 2027
+"Check for updates" looks for a new Kit too
+- A new Kit is in the list with the other apps, and "Update all" takes it along
+- Gets Terrace 1.0.1, which no longer keeps what you copy
+
 ## 0.8.0 · 2 January 2027
 Terrace, our own taskbar, and a popup you can pull bigger
 - Kit offers Terrace for Windows 11, in place of Smooth, which it's based on

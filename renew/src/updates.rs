@@ -107,6 +107,11 @@ struct Inner {
     may_ask: AtomicBool,
     #[cfg(feature = "pretend")]
     made_up: Mutex<Option<Release>>,
+    /// What the next look finds that someone asks for.
+    #[cfg(feature = "pretend")]
+    next: Mutex<Option<Result<Option<Release>, String>>>,
+    /// Whether it never goes online.
+    asleep: AtomicBool,
     changed: Box<dyn Fn() + Send + Sync>,
 }
 
@@ -179,10 +184,11 @@ impl Inner {
 
     /// False if it should be tried again soon.
     fn look(&self) -> bool {
-        self.heard(crate::look(&self.app))
+        self.heard(crate::look(&self.app), false)
     }
 
-    fn heard(&self, found: Result<Option<(Release, String)>, String>) -> bool {
+    /// `sure` is whether someone asked for this look. Then it counts without the switches too, and so does a version they had put off.
+    fn heard(&self, found: Result<Option<(Release, String)>, String>, sure: bool) -> bool {
         self.failed.store(found.is_err(), Relaxed);
         let Ok(found) = found else {
             // The page says so.
@@ -193,8 +199,11 @@ impl Inner {
         let another = {
             let mut kept = self.kept();
             // It may have been switched off while it looked.
-            if !kept.looks() {
+            if !kept.looks() && !sure {
                 return true;
+            }
+            if sure {
+                kept.not_now = None;
             }
             let another = kept.text != text;
             (kept.looked, kept.text) = (now(), text);
@@ -279,7 +288,7 @@ impl Updates {
         let kept = Kept::read(&app.data);
         // Whoever only wants it to go by itself doesn't have to hear that it did.
         let tells = renewed && (kept.on || !kept.auto);
-        let inner = Arc::new(Inner { app, version: version.into(), kept: Mutex::new(kept), stage: Mutex::new(Stage::Quiet), file: Mutex::default(), stop: AtomicBool::new(false), failed: AtomicBool::new(false), unasked: AtomicBool::new(false), nudged: AtomicBool::new(false), may_ask: AtomicBool::new(true), #[cfg(feature = "pretend")] made_up: Mutex::default(), changed: Box::new(changed) });
+        let inner = Arc::new(Inner { app, version: version.into(), kept: Mutex::new(kept), stage: Mutex::new(Stage::Quiet), file: Mutex::default(), stop: AtomicBool::new(false), failed: AtomicBool::new(false), unasked: AtomicBool::new(false), nudged: AtomicBool::new(false), may_ask: AtomicBool::new(true), #[cfg(feature = "pretend")] made_up: Mutex::default(), #[cfg(feature = "pretend")] next: Mutex::default(), asleep: AtomicBool::new(false), changed: Box::new(changed) });
         let first = if tells { Stage::Done } else { inner.rest() };
         *inner.stage.lock().unwrap() = first;
         let (order, orders) = mpsc::channel();
@@ -290,6 +299,7 @@ impl Updates {
     pub fn asleep(app: App, version: &str) -> Self {
         let (mut updates, orders) = Self::still(app, version, false, || {});
         updates.inner.may_ask.store(false, Relaxed);
+        updates.inner.asleep.store(true, Relaxed);
         // Orders go nowhere, but giving one is no error.
         updates.order = mpsc::channel().0;
         drop(orders);
@@ -437,6 +447,33 @@ impl Updates {
         self.inner.release()
     }
 
+    /// Looks right now, because someone asked for it, whether or not they hear about new versions otherwise. It takes a moment, so it's for
+    /// another thread. What it found is in `release` by then.
+    pub fn asker(&self) -> impl FnOnce() -> Result<(), String> + Send + 'static {
+        let inner = self.inner.clone();
+        move || {
+            #[cfg(feature = "pretend")]
+            if let Some(next) = inner.next.lock().unwrap().take() {
+                *inner.made_up.lock().unwrap() = next?;
+                inner.heard(Ok(None), true);
+                return Ok(());
+            }
+            if inner.asleep.load(Relaxed) {
+                return Ok(());
+            }
+            let found = crate::look(&inner.app);
+            let why = found.as_ref().err().cloned();
+            inner.heard(found, true);
+            why.map_or(Ok(()), Err)
+        }
+    }
+
+    /// Whether someone said Later to the newest version.
+    pub fn is_put_off(&self) -> bool {
+        let not_now = self.inner.kept().not_now.clone();
+        not_now.is_some() && not_now == self.release().map(|release| release.version.to_string())
+    }
+
     /// How long ago it last looked, in seconds.
     pub fn looked(&self) -> Option<u64> {
         Some(self.inner.kept().looked).filter(|at| *at > 0).map(|at| now().saturating_sub(at))
@@ -522,7 +559,14 @@ impl Updates {
     /// The same for a look that didn't get through.
     #[cfg(feature = "pretend")]
     pub fn pretend_failed(&self) {
-        self.inner.heard(Err("No internet".into()));
+        self.inner.heard(Err("No internet".into()), false);
+    }
+
+    /// What the next look finds that someone asks for: this version, none, or why it didn't get through.
+    #[cfg(feature = "pretend")]
+    pub fn pretend_next(&self, found: Result<Option<&str>, &str>) {
+        let release = |version| crate::Version::read(version).map(|version| Release { version, size: 1, sum: [0; 32], news: Vec::new() });
+        *self.inner.next.lock().unwrap() = Some(found.map(|version| version.and_then(release)).map_err(str::to_owned));
     }
 }
 
@@ -569,6 +613,33 @@ mod tests {
         letting_go.join().unwrap();
         assert!(updates.on());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_look_that_someone_asked_for_counts_without_the_switches() {
+        let app = made_up("sure");
+        let _ = std::fs::remove_dir_all(&app.data);
+        let (updates, _orders) = Updates::still(app.clone(), "0.2.0", false, || {});
+        updates.inner.heard(Ok(None), false);
+        assert!(updates.looked().is_none() && !app.data.exists(), "nobody asked");
+        updates.pretend_next(Ok(Some("0.3.0")));
+        assert_eq!(updates.asker()(), Ok(()));
+        assert!(updates.release().is_some() && updates.looked().is_some());
+        assert!(!updates.on() && !updates.auto() && updates.asks(), "the switches stay as they are, and the question is still open");
+        assert_eq!((updates.stage(), updates.dot()), (Stage::Quiet, false), "no badge for who didn't want one");
+        updates.pretend_next(Err("No internet"));
+        assert_eq!(updates.asker()(), Err("No internet".to_owned()));
+        assert!(updates.release().is_some(), "what was known still counts");
+        // Later is over once someone asks again.
+        updates.answer(Answer::Tell);
+        updates.inner.settle();
+        assert_eq!(updates.stage(), Stage::Found);
+        updates.not_now();
+        assert!(updates.is_put_off() && updates.stage() == Stage::Quiet);
+        updates.pretend_next(Ok(Some("0.3.0")));
+        updates.asker()().unwrap();
+        assert!(!updates.is_put_off() && updates.stage() == Stage::Found);
+        std::fs::remove_dir_all(app.data).unwrap();
     }
 
     #[test]
@@ -711,12 +782,12 @@ mod tests {
         updates.turn(true);
         told.store(false, Relaxed);
         assert!(!updates.failed(), "it's looking");
-        assert!(!updates.inner.heard(Err("No internet".into())));
+        assert!(!updates.inner.heard(Err("No internet".into()), false));
         assert!(updates.failed() && updates.looked().is_none() && told.load(Relaxed));
-        assert!(updates.inner.heard(Ok(None)));
+        assert!(updates.inner.heard(Ok(None), false));
         assert!(!updates.failed() && updates.looked().is_some());
         // Switched off and on again, it's looking again.
-        updates.inner.heard(Err("No internet".into()));
+        updates.inner.heard(Err("No internet".into()), false);
         updates.turn(false);
         updates.turn(true);
         assert!(!updates.failed());
