@@ -1,5 +1,10 @@
 # What's new in Kit
 
+## 0.8.3 · 2 January 2027
+Gets Terrace 1.1.1
+- Windows come to the front more reliably, and missing icons are found
+- Bug fixes and improvements
+
 ## 0.8.2 · 2 January 2027
 Gets Terrace 1.1.0, with the new Start
 - Terrace's Start has your desktop, the week and your apps in it
