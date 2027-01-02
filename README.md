@@ -2,7 +2,7 @@
 
 <div align="center">
 
-[<img src="docs/get-windows.webp" width="276" alt="Download for Windows 10 and 11">](https://github.com/matisseduffield/kit/releases/latest/download/Kit.exe)[<img src="docs/get-linux.webp" width="276" alt="Get it for Linux. New">](https://github.com/matisseduffield/kit/releases/tag/linux-v0.8.2)
+[<img src="docs/get-windows.webp" width="276" alt="Download for Windows 10 and 11">](https://github.com/matisseduffield/kit/releases/latest/download/Kit.exe)[<img src="docs/get-linux.webp" width="276" alt="Get it for Linux. New">](https://github.com/matisseduffield/kit/releases/tag/linux-v0.8.4)
 
 </div>
 
@@ -34,10 +34,10 @@ All of them are written in Rust. Each is one file of 7 to 17 MB: no browser hidd
 | | File | Works on |
 |---|---|---|
 | **Windows** | [Kit.exe](https://github.com/matisseduffield/kit/releases/latest/download/Kit.exe) | Windows 10 and 11. One file, nothing to install |
-| **Linux** | [Kit-0.8.2.deb](https://github.com/matisseduffield/kit/releases/download/linux-v0.8.2/Kit-0.8.2.deb) | Ubuntu 22.04, Mint 21, Debian 12 and newer, on a 64-bit PC |
-| | [Kit-0.8.2-linux.tar.gz](https://github.com/matisseduffield/kit/releases/download/linux-v0.8.2/Kit-0.8.2-linux.tar.gz) | Other Linux, 64-bit. Unpack it and start `kit` |
+| **Linux** | [Kit-0.8.4.deb](https://github.com/matisseduffield/kit/releases/download/linux-v0.8.4/Kit-0.8.4.deb) | Ubuntu 22.04, Mint 21, Debian 12 and newer, on a 64-bit PC |
+| | [Kit-0.8.4-linux.tar.gz](https://github.com/matisseduffield/kit/releases/download/linux-v0.8.4/Kit-0.8.4-linux.tar.gz) | Other Linux, 64-bit. Unpack it and start `kit` |
 
-**Linux is new.** It was tried on virtual desktops, but not on a real Linux PC yet. Kit opens, starts and backs up your apps there, but getting and updating them goes by hand for now. [More about it](https://github.com/matisseduffield/kit/releases/tag/linux-v0.8.2)
+**Linux is new.** It was tried on virtual desktops, but not on a real Linux PC yet. Kit opens, starts and backs up your apps there. You get each app by hand, and it then asks how you'd like its updates. [More about it](https://github.com/matisseduffield/kit/releases/tag/linux-v0.8.4)
 
 ## Good to know
 

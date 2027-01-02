@@ -1417,6 +1417,28 @@ fn it_asks_once_how_someone_wants_new_versions() {
     }
 }
 
+/// On Linux each app sees to itself, so what's said to Kit is only about Kit.
+#[test]
+fn where_kit_cant_get_the_others_it_only_keeps_itself_up_to_date() {
+    for (answer, on, auto) in [("Automatically", true, true), ("Just tell me", true, false), ("No", false, false)] {
+        let mut s = kept(1.0, 3);
+        s.pc.gets_nothing.store(true, Relaxed);
+        s.app.updates.pretend_new();
+        s.open(false);
+        assert!(s.words().contains(&"Keep Kit up to date?"), "{:?}", s.words());
+        s.press(answer);
+        s.wait(0.5);
+        assert_eq!((s.app.updates.on(), s.app.updates.auto(), s.app.updates.asks()), (on, auto, false));
+        assert!(!s.app.prefs.renew && !s.app.prefs.looks());
+        let said = std::fs::read_to_string(s.folder.join("updates.json")).unwrap();
+        assert!(said.contains("\"for_all\": null"), "the others still ask for themselves: {said}");
+        // Both switches are on About then.
+        s.window(Section::About, View::All);
+        s.press("Update automatically");
+        assert_eq!(s.app.updates.auto(), !auto);
+    }
+}
+
 #[test]
 fn looking_for_a_new_kit_is_off_until_its_switched_on() {
     let mut s = window(Section::About, View::All);

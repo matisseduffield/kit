@@ -609,12 +609,13 @@ impl App {
         }
     }
 
-    /// Nor do the others ask then.
+    /// Nor do the others ask then. Not where Kit can't get them, such as on Linux: there each of them sees to itself, and so does Kit.
     fn speak(&self) {
-        if self.prefs.looks() { self.updates.speaks_for_all() }
+        if self.prefs.looks() && self.machine.can_get() { self.updates.speaks_for_all() }
     }
 
     fn answer(&mut self, answer: renew::Answer) {
+        if !self.machine.can_get() { return self.updates.answer(answer) }
         self.updates.answer(renew::Answer::No);
         match answer {
             renew::Answer::Itself => self.set_renew(true),
@@ -846,7 +847,7 @@ impl App {
                 pull::edges(ui, sheet, limits, |at| notice::on_badge(&self.updates, sheet, at));
             }
             if page == Page::Main && self.page == Page::Main && self.panel.is_none()
-                && let Some(answer) = notice::ask(ui, all, "your apps", mark)
+                && let Some(answer) = notice::ask(ui, all, if self.machine.can_get() { "your apps" } else { NAME }, mark)
             {
                 self.answer(answer);
             }
@@ -977,7 +978,8 @@ impl eframe::App for App {
         // A new version is taking over, and whatever comes in is for that one.
         if platform::is_aside() { return }
         self.take_events();
-        notice::tend(&self.updates, NAME, self.is_free(), false);
+        // Where Kit gets the others it comes last, and that's seen to in `renew_these`.
+        notice::tend(&self.updates, NAME, self.is_free(), !self.machine.can_get());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) { self.draw(ui) }
