@@ -52,7 +52,7 @@ impl App {
         let mut elsewhere = false;
 
         panes.left("Kit", |rows| {
-            if rows.switch(Icon::Windows, "Start with Windows", &mut { self.along }) { self.flip_along() }
+            if rows.switch(if cfg!(windows) { Icon::Windows } else { Icon::Power }, popup::here("Start with Windows", "Start when I sign in"), &mut { self.along }) { self.flip_along() }
             choose(rows, Icon::Speaker, "Sounds", &[(0, "Off"), (35, "Soft"), (80, "Normal")], &mut self.prefs.sounds);
             if rows.switch(Icon::Video, "Animations", &mut { !self.prefs.still }) {
                 self.prefs.still = !self.prefs.still;

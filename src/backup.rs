@@ -140,7 +140,7 @@ pub fn own(place: &Path, pc: &str, guard: &dyn Guard, make: bool) -> Result<Path
     if !place.is_dir() { return Err(Trouble::Away) }
     if let Some(folder) = find_own(place, pc, guard)? { return Ok(folder) }
     if !make { return Err(Trouble::Away) }
-    let locked = guard.lock_with(b"", WORD).ok_or_else(|| Trouble::Failed("Windows couldn’t lock the key".into()))?;
+    let locked = guard.lock_with(b"", WORD).ok_or_else(|| Trouble::Failed(popup::here("Windows couldn’t lock the key", "The keyring couldn’t lock the key").into()))?;
     let folder = names(pc).map(|name| place.join(PLACE).join(name)).find(|folder| !folder.exists()).ok_or(Trouble::Away)?;
     write(&folder.join(MINE), &locked)?;
     Ok(folder)

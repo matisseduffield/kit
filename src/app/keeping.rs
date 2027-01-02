@@ -193,17 +193,18 @@ impl App {
             Trouble::Busy => "Its file was in use".into(),
             Trouble::Full => format!("{place} is full"),
             Trouble::Failed(why) => {
-                let is = |all: &[u32]| all.iter().any(|n| why.contains(&format!("(os error {n})")));
+                // What Windows calls it, and what Linux does.
+                let is = |windows: &[u32], linux: &[u32]| (if cfg!(windows) { windows } else { linux }).iter().any(|n| why.contains(&format!("(os error {n})")));
                 match () {
-                    _ if is(&[5, 19]) => "Windows doesn’t let Kit write there".into(),
-                    _ if is(&[2, 3]) => "That folder is gone".into(),
-                    _ if is(&[32, 33]) => "Something else has the copies open".into(),
-                    _ if is(&[21, 23, 1117, 1392]) => "That drive doesn’t work right".into(),
-                    _ if is(&[80, 183, 267]) => "A file is in the way there".into(),
-                    _ if is(&[51, 53, 55, 59, 64, 67, 121, 1167, 1231]) => format!("{place} stopped answering"),
+                    _ if is(&[5, 19], &[1, 13, 30]) => popup::here("Windows doesn’t let Kit write there", "Kit may not write there").into(),
+                    _ if is(&[2, 3], &[2]) => "That folder is gone".into(),
+                    _ if is(&[32, 33], &[11, 16, 26]) => "Something else has the copies open".into(),
+                    _ if is(&[21, 23, 1117, 1392], &[5, 6, 19, 117]) => "That drive doesn’t work right".into(),
+                    _ if is(&[80, 183, 267], &[17, 20, 21, 39]) => "A file is in the way there".into(),
+                    _ if is(&[51, 53, 55, 59, 64, 67, 121, 1167, 1231], &[101, 104, 107, 110, 112, 113, 116]) => format!("{place} stopped answering"),
                     _ => match why.split_once("(os error ").and_then(|(_, rest)| rest.split_once(')')) {
                         // Windows' own sentence is long, and in its own language.
-                        Some((number, _)) => format!("Windows couldn’t write it ({number})"),
+                        Some((number, _)) => format!("{} ({number})", popup::here("Windows couldn’t write it", "It couldn’t be written")),
                         None => why.trim_start_matches("Couldn’t save: ").into(),
                     },
                 }

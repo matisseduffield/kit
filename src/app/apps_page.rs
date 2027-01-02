@@ -233,7 +233,7 @@ impl App {
         let last = (state.copies > 0).then(|| ago(self.sure(tool), self.now()));
         let mut panes = Panes::new(ui, room, top.bottom() + 12.0);
         panes.left("On this PC", |rows| {
-            if rows.switch(Icon::Windows, "Start with Windows", &mut { found.along }) { self.flip(tool) }
+            if rows.switch(if cfg!(windows) { Icon::Windows } else { Icon::Power }, popup::here("Start with Windows", "Start when I sign in"), &mut { found.along }) { self.flip(tool) }
             let stays = self.prefs.stays.contains(&tool);
             if rows.switch(Icon::Again, "Offer new versions", &mut { !stays }) {
                 if stays { self.prefs.stays.retain(|other| *other != tool) } else { self.prefs.stays.push(tool) }

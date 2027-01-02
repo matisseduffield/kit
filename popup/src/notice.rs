@@ -20,8 +20,16 @@ pub const PAGE: f32 = 236.0;
 
 /// What this app, which is running, knows about new versions of itself. `files` are those of its own that a new version may change.
 pub fn begin(ctx: &egui::Context, name: &str, version: &str, files: &[&str]) -> Updates {
+    if !renews() {
+        return asleep(name, version, &platform::data_folder());
+    }
     let waker = ctx.clone();
     Updates::new(about(name, platform::data_folder(), files), version, std::env::args().any(|arg| arg == "--renewed"), move || waker.request_repaint())
+}
+
+/// Whether an app puts new versions of itself in place. On Linux whoever brought it does that.
+pub fn renews() -> bool {
+    crate::here(true, false)
 }
 
 /// The same without looking for any, until `begin` takes its place, and for tests.

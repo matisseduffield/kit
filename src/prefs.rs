@@ -25,6 +25,8 @@ impl Place {
         match self.kind {
             Kind::Google => "Google Drive".into(),
             Kind::OneDrive => "OneDrive".into(),
+            // On Linux a drive is a folder, and has that one's name.
+            Kind::Drive(_) if popup::here("letter", "name") == "name" => self.path.file_name().map_or_else(|| "Drive".into(), |name| name.to_string_lossy().into_owned()),
             Kind::Drive(letter) => format!("{letter}:"),
             Kind::Folder => self.path.file_name().map_or_else(|| self.path.to_string_lossy().trim_end_matches(['/', '\\']).to_owned(), |name| name.to_string_lossy().into_owned()),
         }

@@ -208,7 +208,7 @@ impl App {
         } else {
             pressed = pressed.or(popup::links::news(ui, place_of(0.0, popup::links::NEWS), NAME, CHANGELOG));
         }
-        if notice::switch(ui, place_of(114.0 - less, notice::SWITCH), &self.updates) { self.sound(Sound::Tick) }
+        if notice::renews() && notice::switch(ui, place_of(114.0 - less, notice::SWITCH), &self.updates) { self.sound(Sound::Tick) }
         if let Some(address) = pressed {
             // A test presses them too.
             if !cfg!(test) {

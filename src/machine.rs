@@ -339,7 +339,15 @@ pub fn known_as() -> &'static str { if std::env::var_os("KIT_MADE_UP").is_some()
 /// `KIT_MADE_UP=1` for the made-up PC, and `KIT_SENDS_IN=12` if sending a copy should take that many seconds there.
 pub fn find() -> Arc<dyn Machine> {
     #[cfg(windows)]
-    if std::env::var_os("KIT_MADE_UP").is_none() { return Arc::new(crate::win::Real) }
+    use crate::win::Real;
+    #[cfg(target_os = "linux")]
+    use crate::linux::Real;
+    // On Linux the tests have a made-up PC too.
+    #[cfg(windows)]
+    let real = true;
+    #[cfg(not(windows))]
+    let real = popup::platform::is_real();
+    if std::env::var_os("KIT_MADE_UP").is_none() && real { return Arc::new(Real) }
     let takes = std::env::var("KIT_SENDS_IN").ok().and_then(|long| long.parse().ok());
     // It has something in its folder that goes when it does, so its parts can't be moved into another one.
     let mut pc = MadeUp::default();

@@ -12,6 +12,8 @@ pub mod sent;
 pub mod smooth;
 pub mod stamp;
 pub mod strength;
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(windows)]
 pub mod win;
 

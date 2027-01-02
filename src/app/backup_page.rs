@@ -20,7 +20,7 @@ impl App {
         let left = pos2(top.left() + 82.0, top.center().y);
         write(painter, left - vec2(0.0, 10.5), &said.words, bold(17.0), 290.0, TEXT);
         // It's safe now, but not for long.
-        let below = if said.since.is_some() && self.copies_by_itself() && !self.along { "Kit doesn’t start with Windows yet" } else { &said.below };
+        let below = if said.since.is_some() && self.copies_by_itself() && !self.along { popup::here("Kit doesn’t start with Windows yet", "Kit doesn’t start by itself yet") } else { &said.below };
         write(painter, left + vec2(0.0, 11.5), below, medium(13.0), 290.0, white(184));
         if let Some(gone) = motion::run(&ctx, cheered(), 0.75) { sparks(painter, top.left_center() + vec2(42.0, 0.0), gone / 0.75) }
         let mut end = top.right_center() - vec2(18.0, 0.0);

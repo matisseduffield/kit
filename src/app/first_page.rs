@@ -88,10 +88,10 @@ impl App {
         }
         let y = 523.0;
         let rect = Rect::from_min_size(pos2(area.left(), y - 17.0), vec2(190.0, 34.0));
-        let answer = press(ui, rect, Id::unique("with windows"), "Start with Windows");
+        let answer = press(ui, rect, Id::unique("with windows"), popup::here("Start with Windows", "Start when I sign in"));
         focused(ui.painter(), rect.expand2(vec2(5.0, 0.0)), 9.0, &answer);
         toggle(ui, pos2(rect.left() + 17.0, y), answer.id, self.first.along);
-        write(ui.painter(), pos2(rect.left() + 45.0, y), "Start with Windows", bold(14.0), 160.0, TEXT);
+        write(ui.painter(), pos2(rect.left() + 45.0, y), popup::here("Start with Windows", "Start when I sign in"), bold(14.0), 160.0, TEXT);
         if answer.clicked() { self.first.along = !self.first.along; }
         if super::move_page::words_button(ui, pos2(rect.right() + 26.0, y), "Coming from another PC?") { return self.come_from_another() }
         let wanted: Vec<Tool> = Tool::ALL.into_iter().filter(|tool| !self.is_here(*tool) && !self.first.unwanted.contains(tool)).collect();
@@ -151,7 +151,9 @@ impl App {
         let chosen = self.first.place.clone();
         let tiles: Vec<Option<&Offer>> = offers.iter().take(many - 1).map(Some).chain([None]).collect();
         for (n, offer) in tiles.into_iter().enumerate() {
-            let whole = Rect::from_min_size(area.min + vec2((n % across) as f32 * (wide + SPACE), (n / across) as f32 * (high + SPACE)), vec2(wide, high));
+            // One by itself is in the middle.
+            let aside = if many < across { (wide + SPACE) / 2.0 } else { 0.0 };
+            let whole = Rect::from_min_size(area.min + vec2((n % across) as f32 * (wide + SPACE) + aside, (n / across) as f32 * (high + SPACE)), vec2(wide, high));
             let own = chosen.as_ref().filter(|place| place.kind == Spot::Folder);
             let kind = offer.map_or(Spot::Folder, |offer| offer.kind);
             let on = match offer { Some(offer) => chosen.as_ref().is_some_and(|place| Some(&place.path) == offer.path.as_ref()), None => own.is_some() };

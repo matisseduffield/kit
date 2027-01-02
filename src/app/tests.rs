@@ -325,6 +325,15 @@ fn a_place_thats_away_doesnt_mean_that_there_are_no_copies() {
     assert!(screen.has("3 copies"));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_reason_from_linux_is_said_in_a_few_words() {
+    let screen = Screen::new(1.0);
+    let why = |number: u32| screen.app.why(&Trouble::Failed(format!("Couldn’t save: what Linux says (os error {number})")));
+    assert_eq!([why(13), why(2), why(17), why(5)], ["Windows doesn’t let Kit write there", "That folder is gone", "A file is in the way there", "That drive doesn’t work right"]);
+}
+
+#[cfg(windows)]
 #[test]
 fn a_reason_from_windows_is_said_in_a_few_words() {
     let screen = Screen::new(1.0);

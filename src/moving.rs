@@ -143,7 +143,7 @@ pub struct Here { pub door: Vec<u8>, pub key: Key }
 impl Here {
     pub fn save(&self, file: &Path, guard: &dyn Guard) -> Result<(), String> {
         let locked = guard.lock_with(HERE_WORD, &*self.key.key).filter(|locked| guard.unlock_with(HERE_WORD, locked).is_some_and(|again| again.as_slice() == self.key.key.as_slice()));
-        disk::write(file, &[&HERE_MAGIC[..], &self.door, &locked.ok_or("Windows couldn’t lock the key")?].concat())
+        disk::write(file, &[&HERE_MAGIC[..], &self.door, &locked.ok_or(popup::here("Windows couldn’t lock the key", "The keyring couldn’t lock the key"))?].concat())
     }
 
     /// None if there's none, or if it's from another PC.
@@ -197,7 +197,7 @@ pub fn secret(app: App, copy: &Path, key: &Key) -> Option<Secret> {
 
 /// The same file, opened by this person on this PC from now on.
 pub fn relock(app: App, bytes: &[u8], secret: &[u8], guard: &dyn Guard) -> Result<Vec<u8>, String> {
-    let lock = |word: &[u8]| guard.lock_with(word, secret).filter(|locked| guard.unlock_with(word, locked).is_some_and(|again| again.as_slice() == secret)).ok_or("Windows couldn’t lock the key");
+    let lock = |word: &[u8]| guard.lock_with(word, secret).filter(|locked| guard.unlock_with(word, locked).is_some_and(|again| again.as_slice() == secret)).ok_or(popup::here("Windows couldn’t lock the key", "The keyring couldn’t lock the key"));
     match app {
         App::Clips => {
             const DAMAGED: &str = "That copy is damaged";

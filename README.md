@@ -28,6 +28,8 @@ Kit can also get [Terrace](https://github.com/matisseduffield/terrace), our own 
 
 Windows may warn the first time, because the program isn't signed: choose **More info**, then **Run anyway**.
 
+**On Linux?** There's a [version for Linux](https://github.com/matisseduffield/kit/releases/tag/linux-v0.8.2) too. It's new: tried on virtual desktops, but not on a real Linux PC yet.
+
 ## What's new
 
 [Every version, newest first](CHANGELOG.md).

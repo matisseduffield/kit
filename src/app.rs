@@ -560,7 +560,7 @@ impl App {
                             self.prefs.seen.remove(&tool);
                             self.keep_prefs();
                             self.leave_view();
-                            self.say(format!("{} is in the Recycle Bin", tool.name()));
+                            self.say(format!("{} is in the {}", tool.name(), popup::here("Recycle Bin", "trash")));
                             self.sound(Sound::Done);
                         }
                         Err(why) => self.say_bad(why),
@@ -957,7 +957,7 @@ impl App {
             self.along = !self.along;
             return;
         }
-        if self.machine.may_start_along() && platform::set_starts_with_windows(!self.along).is_err() { self.say_bad("Windows refused that") }
+        if self.machine.may_start_along() && platform::set_starts_with_windows(!self.along).is_err() { self.say_bad(popup::here("Windows refused that", "That couldn’t be changed")) }
         self.along = platform::starts_with_windows();
     }
 
