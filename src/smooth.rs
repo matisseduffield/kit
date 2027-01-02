@@ -13,9 +13,9 @@ pub const THEIRS: &str = "Smooth";
 pub const NEEDS: u32 = 22_000;
 
 /// The one that was looked at and that Kit gets. Nobody can put another in its place, not even on its page: this is what it adds up to.
-pub const VERSION: (u32, u32, u32) = (1, 0, 1);
-pub const SIZE: u64 = 5_570_560;
-pub const SUM: &str = "20ff7966166ef0442c4581c58e1f1b34faf3e1d9b5c65e9b945562c13adda684";
+pub const VERSION: (u32, u32, u32) = (1, 1, 0);
+pub const SIZE: u64 = 5_634_048;
+pub const SUM: &str = "335cd9fbcfdebf0b575d0e4368a78f0ffdf27e6f39bfe006310729f690dd238a";
 
 pub fn version() -> String { format!("{}.{}.{}", VERSION.0, VERSION.1, VERSION.2) }
 

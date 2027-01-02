@@ -1,6 +1,6 @@
 """Hands out Terrace's own program as GitHub does, or a changed one, for tests/terrace.rs.
 
-python3 docs/terrace.py <folder> <terrace.exe 1.0.1, from github.com/matisseduffield/terrace/releases>
+python3 docs/terrace.py <folder> <terrace.exe 1.1.0, from github.com/matisseduffield/terrace/releases>
 """
 import http.server, os, sys  # SMOOTH_TEST: no message box if it can’t start, as under Wine
 
@@ -14,7 +14,7 @@ bad[len(bad) // 2] ^= 1
 class Hub(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         what = open(says).read().strip() if os.path.exists(says) else "fine"
-        there = self.path == "/matisseduffield/terrace/releases/download/v1.0.1/terrace.exe" and what != "gone"
+        there = self.path == "/matisseduffield/terrace/releases/download/v1.1.0/terrace.exe" and what != "gone"
         body = (bytes(bad) if what == "changed" else good) if there else b""
         self.send_response(200 if there else 404)
         self.send_header("Content-Length", str(len(body)))

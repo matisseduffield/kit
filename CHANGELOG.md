@@ -1,5 +1,11 @@
 # What's new in Kit
 
+## 0.8.2 · 2 January 2027
+Gets Terrace 1.1.0, with the new Start
+- Terrace's Start has your desktop, the week and your apps in it
+- Its film on the first page shows how it looks now
+- Tidy's film shows its new buttons
+
 ## 0.8.1 · 2 January 2027
 "Check for updates" looks for a new Kit too
 - A new Kit is in the list with the other apps, and "Update all" takes it along
