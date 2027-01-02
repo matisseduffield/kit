@@ -13,7 +13,7 @@ const LIST: f32 = 192.0;
 pub struct Picking {
     /// The apps that aren't wanted.
     pub unwanted: HashSet<Tool>,
-    /// Whether Smooth is. It takes the place of the taskbar, so nobody gets it without asking for it.
+    /// Whether Terrace is. It takes the place of the taskbar, so nobody gets it without asking for it.
     pub smooth: bool,
     /// Whether what's got starts with Windows, and Kit along with it. Only on if it was asked.
     pub along: bool,
@@ -48,8 +48,9 @@ impl App {
         for (n, pick) in all.iter().copied().enumerate() {
             let whole = Rect::from_min_size(list.min + vec2(0.0, n as f32 * high), vec2(list.width(), high));
             let (here, wanted) = match pick { Pick::App(tool) => (self.is_here(tool), !self.first.unwanted.contains(&tool)), Pick::Smooth => (self.smooth.here.is_some(), self.first.smooth) };
+            let (name, logo) = match pick { Pick::App(tool) => (tool.name(), tool.picture()), Pick::Smooth => (self.smooth.name(), self.smooth.picture()) };
             let on = here || wanted;
-            let answer = press(ui, whole, Id::unique(("pick", pick)), &format!("{}: {}", pick.name(), pick.does()));
+            let answer = press(ui, whole, Id::unique(("pick", pick)), &format!("{name}: {}", pick.does()));
             if answer.hovered() { pointed = Some(pick) }
             if answer.has_focus() { on_it = Some(pick) }
             let (there, lit) = (enter(self.entering, n + 1), motion::turn(&ctx, answer.id.with("lit"), on, motion::QUICK));
@@ -60,8 +61,8 @@ impl App {
             let rect = whole.shrink2(vec2(0.0, 1.0));
             glow(&painter, rect, 10.0, 22, motion::turn(&ctx, answer.id.with("shown"), pick == now, motion::QUICK));
             focused(&painter, rect, 10.0, &answer);
-            picture(&inside, pos2(rect.left() + 21.0, rect.center().y), 28.0, pick.picture());
-            write(&inside, pos2(rect.left() + 46.0, rect.center().y), pick.name(), bold(14.0), 100.0, TEXT);
+            picture(&inside, pos2(rect.left() + 21.0, rect.center().y), 28.0, logo);
+            write(&inside, pos2(rect.left() + 46.0, rect.center().y), name, bold(14.0), 100.0, TEXT);
             let end = pos2(rect.right() - 20.0, rect.center().y);
             if here {
                 painter.circle_filled(end, 9.0, GREEN);

@@ -6,7 +6,7 @@ Gets, updates and backs up the eight small taskbar apps. Windows, Rust, eframe/e
 - `moving.rs` is what lets the copies of Clips and Snap open on another PC, with a password. `strength.rs` says how hard one is to guess, and is Stash's.
 - `sent.rs` reads whether a file has really gone to Google Drive.
 - `machine.rs` is the PC as the app sees it. `win.rs` is the real one, and the only file that starts, stops, gets or removes an app.
-- `smooth.rs` says which Smooth is got, and what it has to be.
+- `smooth.rs` says which Terrace is got, and what it has to be.
 - `src/app` is what's seen: `popup_page.rs`, `window.rs`, `apps_page.rs`, `smooth_page.rs`, `backup_page.rs`, `move_page.rs`, `first_page.rs`, `settings.rs`. `keeping.rs` says when copies are made.
 - `popup/` has the shared parts for the icon, the popup and how things move. The window is drawn with Direct3D 11 (`run.rs`, `d3d.rs`), and the graphics card is let go of 20 seconds after it closed, which is most of the memory. `renew/` gets new versions and checks them. Both are the same in the other apps, apart from what only they need.
 
@@ -81,20 +81,21 @@ Measured on one Windows 11 PC on 30 December 2026, everything at the same moment
 - SteelSeries GG had Sonar on, its part for the sound of each app.
 - The others also do things these apps don't, such as setting up a mouse. What's compared is the everyday job.
 
-## Smooth
+## Terrace
 
-Smooth is a taskbar by [other people](https://github.com/fursonek/smooth), under the GPL 3. It's offered on Windows 11 only, below the apps, and never ticked by itself.
+[Terrace](https://github.com/matisseduffield/terrace) is our own taskbar, made from [Smooth](https://github.com/fursonek/smooth) and under the GPL 3 like it. It's offered on Windows 11 only, below the apps, and never ticked by itself.
 
-- **Get** fetches one fixed version from the project's own release. Its size and SHA-256 are in `src/smooth.rs`, and anything else is refused before it's run. For another version, change those there after comparing them with the project's `SHA256SUMS`.
-- Smooth then puts itself in place (`--install`), and gets its own new versions from there on. Kit doesn't offer any.
-- **Remove** runs Smooth's own `--uninstall`, which asks about its settings itself. Kit offers that only for the copy in `%LOCALAPPDATA%\Programs\Smooth`. One that somebody put elsewhere can be opened and started with Windows, nothing more.
-- Kit never writes to Smooth's settings, and doesn't back them up.
+- **Get** fetches one fixed version from Terrace's own release. Its size and SHA-256 are in `src/smooth.rs`, and anything else is refused before it's run. For another version, change those there after comparing them with the release's `SHA256SUMS.txt`.
+- Terrace then puts itself in place (`--install`). It looks for its own new versions once someone switches that on in its settings. Kit doesn't offer any.
+- **Remove** runs Terrace's own `--uninstall`, which asks about its settings itself. Kit offers that only for the copy in `%LOCALAPPDATA%\Programs\Terrace`. One that somebody put elsewhere can be opened and started with Windows, nothing more.
+- Whoever has Smooth itself keeps it, under its own name. Up to 0.7.3 Kit got that one: it can still be removed here, and then Terrace is offered.
+- Kit never writes to the settings of either, and doesn't back them up.
 
 ## Trying it safely
 
 - `KIT_MADE_UP=1` starts it on a PC that isn't there, `KIT_DIR=<folder>` keeps its settings somewhere else, and with `KIT_SENDS_IN=12` sending a copy takes 12 seconds there.
 - `cargo test --workspace` for the tests. `KIT_PICTURES=<folder> cargo test pictures -- --ignored` draws every page.
-- `tests/getting.rs` gets and updates with the real code from a made-up GitHub, `docs/trial.py`. It starts programs and writes to the registry, so only run it on a PC where nothing matters. `tests/smooth.rs` with `docs/smooth.py` does the same with Smooth's real file, and changes the taskbar.
+- `tests/getting.rs` gets and updates with the real code from a made-up GitHub, `docs/trial.py`. It starts programs and writes to the registry, so only run it on a PC where nothing matters. `tests/terrace.rs` with `docs/terrace.py` does the same with Terrace's real file, and changes the taskbar.
 
 Tried so far: all eight apps were got and updated from their real releases on a test bench (Wine). On a real Windows only backing up has been in daily use yet.
 

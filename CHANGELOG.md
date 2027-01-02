@@ -1,5 +1,12 @@
 # What's new in Kit
 
+## 0.8.0 · 2 January 2027
+Terrace, our own taskbar, and a popup you can pull bigger
+- Kit offers Terrace for Windows 11, in place of Smooth, which it's based on
+- If you have Smooth it stays as it is, and can still be removed here
+- Drag any edge of the popup to make it bigger. Two clicks on the edge bring it back
+- More room shows the names of the apps, and more new versions
+
 ## 0.7.3 · 1 January 2027
 A smaller right-click menu
 - The icon's menu has Settings and Quit. Everything else is in the app itself

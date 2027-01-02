@@ -24,7 +24,7 @@ All nine are written in Rust. Each is one file of 7 to 17 MB: no browser hidden 
 
 For Google Drive or OneDrive, their own program has to be on your PC. Kit puts the copies in its folder and never signs in anywhere.
 
-Kit can also get [Smooth](https://github.com/fursonek/smooth), a taskbar by other people that the apps look good on.
+Kit can also get [Terrace](https://github.com/matisseduffield/terrace), our own taskbar for Windows 11, based on Smooth.
 
 Windows may warn the first time, because the program isn't signed: choose **More info**, then **Run anyway**.
 
@@ -38,7 +38,7 @@ With Rust 1.95 or newer: `cargo build --release`. More in the [notes](docs/notes
 
 ## Licence
 
-[MIT](LICENSE). The logos of Google Drive, OneDrive, Smooth, HyperX, SteelSeries and ShareX belong to their owners. Smooth is made by [the Smooth project](https://github.com/fursonek/smooth), GPL-3.0. Other people's code is listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
+[MIT](LICENSE). The logos of Google Drive, OneDrive, Smooth, HyperX, SteelSeries and ShareX belong to their owners. Terrace is a program of its own under the GPL-3.0, made from [Smooth](https://github.com/fursonek/smooth). Other people's code is listed in [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
 <br>
 

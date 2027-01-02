@@ -9,10 +9,11 @@ makers, and the MIT licence doesn't cover them either.
 The logos of HyperX, SteelSeries and ShareX in docs/side.webp belong to their owners. They only show which programs were measured, and the
 MIT licence doesn't cover them. Kit isn't made or approved by any of them, nor by Logitech.
 
-Smooth, the taskbar, is a program of its own by the Smooth project, under the GNU General Public License 3:
-https://github.com/fursonek/smooth. None of its code is in Kit. Kit gets the project's own, unchanged file from there when someone asks for
-it. The logo in assets/apps/smooth.png and what assets/clips/smooth.webp shows of Smooth are the project's, and the MIT licence of this
-program doesn't cover them. Kit isn't made or approved by the Smooth project. That licence is the last one in this file.
+Terrace, the taskbar, is a program of its own under the GNU General Public License 3: https://github.com/matisseduffield/terrace. It's made
+from Smooth, by the Smooth project: https://github.com/fursonek/smooth. No code of either is in Kit. Kit gets Terrace's own, unchanged file
+from there when someone asks for it. The logo of Smooth in assets/apps/smooth.png and what assets/clips/terrace.webp shows of Terrace come
+under that licence too, the last one in this file, and not under the MIT licence of this program. The icons of Windows' own programs in that
+film belong to Microsoft. Kit isn't made or approved by the Smooth project or Microsoft.
 
 These don't ship their licence as a file, only its name:
   accesskit 0.25.2 (MIT OR Apache-2.0) https://github.com/AccessKit/accesskit
@@ -6177,7 +6178,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
-Smooth: its logo and the pictures of it (GPL-3.0) https://github.com/fursonek/smooth
+Smooth, its logo, and Terrace, the pictures of it (GPL-3.0) https://github.com/fursonek/smooth and https://github.com/matisseduffield/terrace
 ----------------------------------------------------------------------------------------------------
                     GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007

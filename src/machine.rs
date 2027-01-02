@@ -91,14 +91,14 @@ pub trait Machine: Guard + Send + Sync {
     /// The usual folder for new apps.
     fn usual(&self) -> PathBuf;
 
-    /// Whether Smooth can run here.
+    /// Whether Terrace can run here.
     fn takes_smooth(&self) -> bool { false }
-    /// The Smooth that's on this PC, whoever put it there.
+    /// The Terrace that's on this PC, or the Smooth, whoever put it there.
     fn smooth(&self) -> Option<Found> { None }
-    /// Gets Smooth, checks it, and lets it put itself in place. One that's there is left as it is. It's started, and gives back where it is.
+    /// Gets Terrace, checks it, and lets it put itself in place. One that's there is left as it is. It's started, and gives back where it is.
     fn get_smooth(&self, _: &Progress) -> Result<PathBuf, String> { Err("Not yet".into()) }
     fn set_smooth_along(&self, _: &Path, _: bool) -> Result<(), String> { Err("Not yet".into()) }
-    /// Lets Smooth take itself away, which asks first by itself. False if that was a no.
+    /// Lets it take itself away, which asks first by itself. False if that was a no.
     fn remove_smooth(&self, _: &Path) -> Result<bool, String> { Err("Not yet".into()) }
 
     /// How far the clock on the wall is ahead of UTC, in seconds.
@@ -150,9 +150,9 @@ pub struct MadeUp {
     pub done: Mutex<Vec<String>>,
     pub picks: Mutex<Option<PathBuf>>,
     pub smooth: Mutex<Option<Found>>,
-    /// Whether Windows is too old for Smooth.
+    /// Whether Windows is too old for Terrace.
     pub old: AtomicBool,
-    /// What's answered when Smooth asks whether it should go.
+    /// What's answered when it asks whether it should go.
     pub goes: AtomicBool,
 }
 
@@ -306,7 +306,7 @@ impl Machine for MadeUp {
         progress.part.store(1000, Relaxed);
         let exe = smooth::home(&self.usual());
         *self.smooth.lock().unwrap() = Some(Found { exe: exe.clone(), version: smooth::version(), along: false });
-        self.note("get Smooth".into());
+        self.note("get Terrace".into());
         Ok(exe)
     }
 
@@ -317,8 +317,9 @@ impl Machine for MadeUp {
 
     fn remove_smooth(&self, _: &Path) -> Result<bool, String> {
         let goes = self.goes.load(Relaxed);
+        let name = smooth::name_of(self.smooth().as_ref().map(|found| found.exe.as_path()));
         if goes { *self.smooth.lock().unwrap() = None }
-        self.note("ask Smooth to go".into());
+        self.note(format!("ask {name} to go"));
         Ok(goes)
     }
 

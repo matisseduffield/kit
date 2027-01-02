@@ -3,7 +3,7 @@ members = [".", "popup", "renew"]
 
 [package]
 name = "kit"
-version = "0.7.3"
+version = "0.8.0"
 edition = "2024"
 description = "Gets, updates and backs up the small taskbar apps"
 license = "MIT"

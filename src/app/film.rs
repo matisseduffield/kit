@@ -12,14 +12,12 @@ const SIZE: [usize; 2] = [760, 432];
 /// What's shown where nothing should move: by then the app's popup is open.
 const STILL: f64 = 1.0;
 
-/// What's on the first page: the apps, and Smooth after them.
+/// What's on the first page: the apps, and Terrace after them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Pick { App(Tool), Smooth }
 
 impl Pick {
-    pub fn name(self) -> &'static str { match self { Self::App(tool) => tool.name(), Self::Smooth => smooth::NAME } }
     pub fn does(self) -> &'static str { match self { Self::App(tool) => tool.does(), Self::Smooth => smooth::DOES } }
-    pub fn picture(self) -> &'static [u8] { match self { Self::App(tool) => tool.picture(), Self::Smooth => smooth::picture() } }
     fn film(self) -> &'static [u8] { match self { Self::App(tool) => tool.film(), Self::Smooth => smooth::film() } }
 }
 

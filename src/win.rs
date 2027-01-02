@@ -291,22 +291,24 @@ fn program(app: App, seen: Option<&Path>) -> Option<PathBuf> {
     all.into_iter().flatten().chain(usual).find(|path| is_program(app, path) && path.is_file())
 }
 
-// ------------------------------------------------------------ Smooth
+// ------------------------------------------------------------ Terrace, and Smooth
 
-/// How long Smooth has to put itself in place.
+/// How long it has to put itself in place.
 const SETTLES: Duration = Duration::from_secs(60);
-/// How long someone has to answer Smooth when it asks whether it should go. After that Kit no longer waits for it.
+/// How long someone has to answer it when it asks whether it should go. After that Kit no longer waits for it.
 const ANSWERS: Duration = Duration::from_secs(300);
 /// It's in the list of installed apps for as long as it's there.
-const INSTALLED: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Smooth";
+fn installed(exe: &Path) -> String { format!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{}", smooth::name_of(Some(exe))) }
 
-fn is_smooth(path: &Path) -> bool { path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("smooth.exe")) && path.is_file() }
+fn is_smooth(path: &Path) -> bool { smooth::is_one(path) && path.is_file() }
 
 fn smooth_program(usual: &Path) -> Option<PathBuf> {
     let window = unsafe { FindWindowW(wide("SmoothShellHost").as_ptr(), null()) };
     let runs = (!window.is_null()).then(|| process_of(window)).flatten().as_ref().and_then(program_of);
-    let own = own_folder("Personal", "Documents").map(|at| at.join(smooth::NAME).join("smooth.exe"));
-    [registered(RUN, smooth::NAME).as_deref().and_then(program_in), runs, Some(smooth::home(usual)), own].into_iter().flatten().find(|path| is_smooth(path))
+    let documents = own_folder("Personal", "Documents");
+    let own = [(smooth::NAME, "terrace.exe"), (smooth::THEIRS, "smooth.exe")].map(|(name, file)| documents.as_ref().map(|at| at.join(name).join(file)));
+    let along = [smooth::NAME, smooth::THEIRS].map(|name| registered(RUN, name).as_deref().and_then(program_in));
+    along.into_iter().chain([runs, Some(smooth::home(usual)), Some(smooth::their_home(usual))]).chain(own).flatten().find(|path| is_smooth(path))
 }
 
 /// Which build of Windows this is.
@@ -317,7 +319,7 @@ fn build() -> u32 {
     if result == 0 { text(&room).trim().parse().unwrap_or(0) } else { 0 }
 }
 
-/// Runs one of Smooth's own programs and waits for it to end. None if it takes longer than this.
+/// Runs its own program and waits for it to end. None if it takes longer than this.
 fn run_smooth(exe: &Path, what: &str, long: Duration) -> Result<Option<bool>, String> {
     let mut child = std::process::Command::new(exe).arg(what).spawn().map_err(|_| "Windows couldn’t open that")?;
     let since = std::time::Instant::now();
@@ -557,7 +559,8 @@ impl Machine for Real {
 
     fn smooth(&self) -> Option<Found> {
         let exe = smooth_program(&self.usual())?;
-        let along = !is_off(smooth::NAME) && registered(RUN, smooth::NAME).as_deref().and_then(program_in).is_some_and(|line| line == exe);
+        let name = smooth::name_of(Some(&exe));
+        let along = !is_off(name) && registered(RUN, name).as_deref().and_then(program_in).is_some_and(|line| line == exe);
         Some(Found { version: version(&exe).unwrap_or_default(), along, exe })
     }
 
@@ -565,7 +568,7 @@ impl Machine for Real {
         // Whoever has one looks after it themselves.
         if let Some(exe) = smooth_program(&self.usual()) { return Ok(exe) }
         // Its file is called that on GitHub, and nothing else is read from here.
-        let what = renew::App { name: "smooth".into(), repo: "fursonek/smooth".into(), exe: PathBuf::new(), data: PathBuf::new(), files: vec![] };
+        let what = renew::App { name: "terrace".into(), repo: "matisseduffield/terrace".into(), exe: PathBuf::new(), data: PathBuf::new(), files: vec![] };
         let (a, b, c) = smooth::VERSION;
         let release = renew::Release { version: renew::Version(a, b, c), size: smooth::SIZE, sum: smooth::sum(), news: vec![] };
         let file = renew::fetch(&what, &release, &progress.stop, &|percent| progress.part.store(u32::from(percent) * 10, Relaxed))?;
@@ -578,7 +581,7 @@ impl Machine for Real {
             let exe = smooth::home(&self.usual());
             if exe.is_file() { Ok(exe) } else { Err("It isn’t there any more".into()) }
         })();
-        // The folder is Smooth's own too, so only what came from here goes.
+        // The folder is Terrace's own too, so only what came from here goes.
         let _ = std::fs::remove_file(&file);
         for folder in file.ancestors().skip(1).take(2) { let _ = std::fs::remove_dir(folder); }
         end
@@ -586,13 +589,13 @@ impl Machine for Real {
 
     fn set_smooth_along(&self, exe: &Path, on: bool) -> Result<(), String> {
         // As it writes it itself: it knows no other words.
-        put_along(smooth::NAME, on.then(|| format!("\"{}\"", exe.display())).as_deref())
+        put_along(smooth::name_of(Some(exe)), on.then(|| format!("\"{}\"", exe.display())).as_deref())
     }
 
     fn remove_smooth(&self, exe: &Path) -> Result<bool, String> {
-        if exe != smooth::home(&self.usual()) { return Err("It’s someone’s own copy".into()) }
+        if !smooth::can_go(exe, &self.usual()) { return Err("It’s someone’s own copy".into()) }
         if run_smooth(exe, "--uninstall", ANSWERS)? == Some(false) { return Err("It couldn’t be removed".into()) }
-        if registered(INSTALLED, "DisplayVersion").is_some() { return Ok(false) }
+        if registered(&installed(exe), "DisplayVersion").is_some() { return Ok(false) }
         // Its file goes a few seconds after it has.
         for _ in 0..100 {
             if !exe.exists() { return Ok(true) }

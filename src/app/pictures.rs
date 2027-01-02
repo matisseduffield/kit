@@ -196,12 +196,12 @@ fn pictures() {
             screen.window(Section::Apps, View::All);
             save("b1 apps", &screen);
             screen.press(kit::smooth::NAME);
-            save("b6 smooth none", &screen);
+            save("b6 terrace none", &screen);
             screen.press("Get");
             screen.wait(3.0);
-            save("b7 smooth", &screen);
+            save("b7 terrace", &screen);
             screen.key(Key::Escape);
-            save("b8 apps smooth", &screen);
+            save("b8 apps terrace", &screen);
             screen.app.getting.insert(Tool::Snap, Arc::new(Progress { part: 620.into(), ..Default::default() }));
             screen.wait(0.5);
             save("b2 getting", &screen);
@@ -287,7 +287,7 @@ fn pictures() {
             save("d1 snap", &screen);
             screen.point(screen.place(kit::smooth::NAME));
             screen.wait(4.6);
-            save("d1 smooth", &screen);
+            save("d1 terrace", &screen);
             screen.pc.google.store(false, Relaxed);
             screen.app.turn_to(Section::Apps, View::Where);
             screen.settle();
@@ -378,6 +378,26 @@ fn pictures() {
     image::RgbaImage::from_raw(tray.size as u32, tray.size as u32, tray.dots).unwrap().save(folder.join("f1 tray.png")).unwrap();
 }
 
+/// Someone's own copy of a taskbar: `KIT_PICTURES=<folder> cargo test someones_taskbar -- --ignored`
+#[test]
+#[ignore = "only when pictures are wanted"]
+fn someones_taskbar() {
+    use super::tests::kept;
+    use window::{Section, View};
+    let folder = PathBuf::from(std::env::var_os("KIT_PICTURES").expect("KIT_PICTURES says where they go"));
+    let mut screen = kept(2.0, 9);
+    for name in [kit::smooth::NAME, kit::smooth::THEIRS] {
+        let exe = screen.pc.home.join("Documents").join(name).join(format!("{}.exe", name.to_lowercase()));
+        *screen.pc.smooth.lock().unwrap() = Some(kit::machine::Found { exe, version: "1.0.0".into(), along: true });
+        for (what, view) in [("apps", View::All), ("page", View::Smooth)] {
+            screen.window(Section::Apps, view);
+            screen.settle();
+            screen.wait(1.0);
+            screen.paper.draw(&screen.ctx, screen.size(), 2.0, WALL).save(folder.join(format!("h {name} {what}.png"))).unwrap();
+        }
+    }
+}
+
 /// The card that asks about new versions: `KIT_PICTURES=<folder> cargo test only_the_question -- --ignored`
 #[test]
 #[ignore = "only when pictures are wanted"]
@@ -394,4 +414,36 @@ fn only_the_question() {
     s.app.updates.answer(renew::Answer::Itself);
     s.window(Section::About, View::All);
     save("asks about", &s);
+}
+
+/// The popup pulled to each of the sizes in KIT_PULLED, as "304x0 480x500": 0 is as it comes.
+#[test]
+#[ignore = "only when pictures are wanted"]
+fn pulled_pictures() {
+    let folder = std::path::PathBuf::from(std::env::var_os("KIT_PICTURES").expect("KIT_PICTURES says where they go"));
+    let scale = std::env::var("KIT_SCALE").ok().and_then(|scale| scale.parse().ok()).unwrap_or(2.0);
+    let mut s = super::tests::kept(scale, 9);
+    s.open(false);
+    s.wait(1.0);
+    for (at, size) in std::env::var("KIT_PULLED").unwrap().split_whitespace().enumerate() {
+        let some = |text: &str| text.parse::<f32>().ok().filter(|size| *size > 0.0);
+        let (wide, high) = size.split_once('x').unwrap();
+        pull::pull_to(some(wide), some(high));
+        for _ in 0..if at == 0 { 1 } else { 3 } {
+            s.wait(if at == 0 { 1.0 } else { 0.0 });
+            s.frame(vec![]);
+        }
+        clear(&s.paper, &s.ctx, s.size(), scale).save(folder.join(format!("p{at:03}.png"))).unwrap();
+    }
+}
+
+/// On black and on white, and what's between them is how solid it is.
+fn clear(paper: &Paper, ctx: &egui::Context, size: Vec2, scale: f32) -> image::RgbaImage {
+    let (dark, light) = (paper.draw(ctx, size, scale, Color32::BLACK), paper.draw(ctx, size, scale, Color32::WHITE));
+    image::RgbaImage::from_fn(dark.width(), dark.height(), |x, y| {
+        let (on, off) = (dark.get_pixel(x, y).0, light.get_pixel(x, y).0);
+        let solid = 255 - (off[1] - on[1].min(off[1]));
+        let part = |at: usize| if solid == 0 { 0 } else { (u32::from(on[at]) * 255 / u32::from(solid)).min(255) as u8 };
+        image::Rgba([part(0), part(1), part(2), solid])
+    })
 }

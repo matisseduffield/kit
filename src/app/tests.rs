@@ -1403,29 +1403,29 @@ fn smooth_there() -> Screen {
     screen
 }
 
-/// In the middle of the button in the row of Smooth.
+/// In the middle of the button in the row of Terrace.
 fn smooths_button(screen: &Screen) -> Pos2 { pos2(WINDOW.x - 24.0 - 54.0, screen.place(smooth::NAME).y + 9.0) }
 
 #[test]
-fn smooth_is_got_opened_and_goes_when_it_says_so() {
+fn terrace_is_got_opened_and_goes_when_it_says_so() {
     let mut screen = window(Section::Apps, View::All);
     assert!(screen.has(smooth::NAME) && screen.has("Get") && !screen.has(smooth::CREDIT), "{:?}", screen.words());
     screen.click(smooths_button(&screen));
-    assert!(screen.has("Smooth is ready") && screen.has("0.6.0") && !screen.has("Get"), "{:?}", screen.words());
-    assert_eq!(done(&screen), ["get Smooth"]);
+    assert!(screen.has("Terrace is ready") && screen.has("1.0.0") && !screen.has("Get"), "{:?}", screen.words());
+    assert_eq!(done(&screen), ["get Terrace"]);
     assert!(!screen.pc.smooth().unwrap().along, "only if it was asked");
     screen.press(smooth::NAME);
     assert_eq!(screen.app.panel.as_ref().unwrap().view, View::Smooth);
-    assert!(screen.has("Version 0.6.0") && screen.has(smooth::CREDIT));
+    assert!(screen.has("Version 1.0.0") && screen.has(smooth::CREDIT));
     screen.press("Start with Windows");
     assert!(screen.pc.smooth().unwrap().along);
     // It asks by itself. After a no it's still there.
     screen.pc.goes.store(false, Relaxed);
     screen.press("Remove");
-    assert!(screen.pc.smooth().is_some() && screen.has("Remove") && !screen.has("Smooth is gone"));
+    assert!(screen.pc.smooth().is_some() && screen.has("Remove") && !screen.has("Terrace is gone"));
     screen.pc.goes.store(true, Relaxed);
     screen.press("Remove");
-    assert!(screen.has("Smooth is gone") && screen.has("Get") && !screen.has("Remove"), "{:?}", screen.words());
+    assert!(screen.has("Terrace is gone") && screen.has("Get") && !screen.has("Remove"), "{:?}", screen.words());
     screen.press(smooth::CREDIT);
     assert_eq!(done(&screen).last().unwrap(), &format!("page {}", smooth::PAGE));
     screen.key(Key::Escape);
@@ -1433,27 +1433,43 @@ fn smooth_is_got_opened_and_goes_when_it_says_so() {
 }
 
 #[test]
-fn someones_own_smooth_is_left_as_it_is() {
+fn someones_own_taskbar_is_left_as_it_is() {
+    for name in [smooth::NAME, smooth::THEIRS] {
+        let mut screen = kept(1.0, 1);
+        let file = format!("{}.exe", name.to_lowercase());
+        let own = Found { exe: screen.pc.home.join("Documents").join(name).join(&file), version: "0.5.0".into(), along: true };
+        *screen.pc.smooth.lock().unwrap() = Some(own.clone());
+        screen.window(Section::Apps, View::All);
+        // Nothing newer is ever offered, not even with everything else.
+        screen.app.check(true);
+        screen.settle();
+        assert!(screen.has(name) && screen.has("0.5.0") && !screen.app.updates().is_empty());
+        screen.app.fetch_all();
+        screen.app.fetch_smooth(true);
+        screen.settle();
+        assert_eq!(screen.pc.smooth(), Some(own.clone()));
+        screen.press(name);
+        assert!(screen.has("Version 0.5.0") && screen.has(smooth::credit_of(Some(&own.exe))) && screen.has("Open") && !screen.has("Remove"), "{:?}", screen.words());
+        screen.press("Open");
+        assert!(done(&screen).contains(&format!("open {}", name.to_lowercase())) && screen.app.panel.is_none(), "{:?}", done(&screen));
+    }
+}
+
+/// Kit got that one before there was Terrace, so Kit still takes it away.
+#[test]
+fn a_smooth_that_kit_got_can_go_and_then_theres_terrace() {
     let mut screen = kept(1.0, 1);
-    let own = Found { exe: screen.pc.home.join("Documents").join("Smooth").join("smooth.exe"), version: "0.5.0".into(), along: true };
-    *screen.pc.smooth.lock().unwrap() = Some(own.clone());
-    screen.window(Section::Apps, View::All);
-    // Nothing newer is ever offered, not even with everything else.
-    screen.app.check(true);
+    *screen.pc.smooth.lock().unwrap() = Some(Found { exe: smooth::their_home(&screen.pc.usual()), version: "0.7.1".into(), along: false });
+    screen.window(Section::Apps, View::Smooth);
     screen.settle();
-    assert!(screen.has("0.5.0") && !screen.app.updates().is_empty());
-    screen.app.fetch_all();
-    screen.app.fetch_smooth(true);
-    screen.settle();
-    assert_eq!(screen.pc.smooth(), Some(own));
-    screen.press(smooth::NAME);
-    assert!(screen.has("Version 0.5.0") && screen.has("Open") && !screen.has("Remove"), "{:?}", screen.words());
-    screen.press("Open");
-    assert!(done(&screen).contains(&"open smooth".to_owned()) && screen.app.panel.is_none());
+    assert!(screen.has("Smooth") && !screen.has(smooth::NAME), "{:?}", screen.words());
+    screen.press("Remove");
+    assert!(screen.has("Smooth is gone") && screen.has(smooth::NAME) && screen.has("Get"), "{:?}", screen.words());
+    assert_eq!(done(&screen), ["ask Smooth to go"]);
 }
 
 #[test]
-fn smooth_only_comes_if_its_ticked() {
+fn terrace_only_comes_if_its_ticked() {
     for ticked in [false, true] {
         let mut screen = Screen::new(1.0);
         screen.app.prefs.started = false;
@@ -1471,7 +1487,7 @@ fn smooth_only_comes_if_its_ticked() {
 }
 
 #[test]
-fn smooth_isnt_offered_where_it_cant_run() {
+fn terrace_isnt_offered_where_it_cant_run() {
     let mut screen = kept(1.0, 1);
     (screen.app.smooth.takes, screen.app.smooth.here) = (false, None);
     screen.pc.old.store(true, Relaxed);
@@ -1482,11 +1498,11 @@ fn smooth_isnt_offered_where_it_cant_run() {
 }
 
 #[test]
-fn it_says_why_smooth_didnt_come() {
+fn it_says_why_terrace_didnt_come() {
     let mut screen = window(Section::Apps, View::Smooth);
     *screen.pc.unsigned.lock().unwrap() = Tool::ALL.into();
     screen.press("Get");
-    assert!(screen.has("Smooth: No internet") && screen.has("Get"), "{:?}", screen.words());
+    assert!(screen.has("Terrace: No internet") && screen.has("Get"), "{:?}", screen.words());
     assert!(!screen.app.smooth.is_changing() && screen.app.is_free());
 }
 

@@ -3,7 +3,7 @@
 use super::*;
 use super::{keeping::{ago, copies}, panes::{End, Panes}, settings::buttons, window::{EDGE, Section, TOP, View, banner, title, two}};
 
-/// How high an app is in the list, and how high if Smooth has its card below.
+/// How high an app is in the list, and how high if Terrace has its card below.
 const ROW: f32 = 59.0;
 const LESS: f32 = 52.0;
 
@@ -168,7 +168,7 @@ impl App {
             if fresh { row.painter().circle_filled(words.left_center() - vec2(10.0, 0.0), 3.5, BLUE); }
         };
         let rows: Vec<_> = Tool::ALL.into_iter().enumerate().map(|(n, tool)| (tool, row(n, tool.name(), tool.does(), tool.picture(), self.is_here(tool)))).collect();
-        let last = more.then(|| row(Tool::ALL.len(), smooth::NAME, smooth::DOES, smooth::picture(), true));
+        let last = more.then(|| row(Tool::ALL.len(), self.smooth.name(), smooth::DOES, self.smooth.picture(), true));
         for (tool, (row, button, pressed)) in rows {
             if let Some(found) = self.get(tool) { version(&row, button, &found.version, self.prefs.fresh.contains(&tool)) }
             self.deed(&row, button, tool);
