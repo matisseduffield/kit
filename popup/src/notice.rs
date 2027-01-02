@@ -27,9 +27,12 @@ pub fn begin(ctx: &egui::Context, name: &str, version: &str, files: &[&str]) -> 
     Updates::new(about(name, platform::data_folder(), files), version, std::env::args().any(|arg| arg == "--renewed"), move || waker.request_repaint())
 }
 
-/// Whether an app puts new versions of itself in place. On Linux whoever brought it does that.
+/// Whether an app puts new versions of itself in place. On Linux whoever brought it may do that.
 pub fn renews() -> bool {
-    crate::here(true, false)
+    #[cfg(windows)]
+    return true;
+    #[cfg(not(windows))]
+    !crate::store::from_store()
 }
 
 /// The same without looking for any, until `begin` takes its place, and for tests.
@@ -60,9 +63,8 @@ pub fn tend(updates: &Updates, name: &str, free: bool, quiet: bool) {
         renew::started(name);
     }
     platform::set_dot(updates.dot());
-    let unnoticed = || free && quiet && !platform::is_open() && !renew::is_busy();
-    updates.renew(unnoticed);
-    if updates.is_unasked() && updates.stage() == Stage::Ready && !unnoticed() {
+    seek(updates, free, quiet);
+    if updates.is_unasked() && updates.stage() == Stage::Ready && !(free && goes_unnoticed(quiet)) {
         updates.hold();
     }
     if free && updates.stage() == Stage::Ready {
@@ -73,6 +75,23 @@ pub fn tend(updates: &Updates, name: &str, free: bool, quiet: bool) {
         };
         updates.put(if open { Start::Open } else { Start::Quietly }, aside, move || platform::come_back(open), || platform::leave());
     }
+}
+
+/// Gets what may come without anyone pressing anything. `tend` does it too, for an app that's as free then as when it's put in place.
+pub fn seek(updates: &Updates, free: bool, quiet: bool) {
+    updates.renew(|| free && goes_unnoticed(quiet));
+}
+
+fn goes_unnoticed(quiet: bool) -> bool {
+    quiet && !platform::is_open() && !is_needed()
+}
+
+/// Whether someone would notice if the app went for a moment.
+fn is_needed() -> bool {
+    #[cfg(windows)]
+    return renew::is_busy();
+    #[cfg(not(windows))]
+    platform::is_needed()
 }
 
 /// What the menu says, if there's something to get: also when someone said Later.

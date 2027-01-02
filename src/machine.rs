@@ -140,6 +140,8 @@ pub struct MadeUp {
     pub takes: Option<u64>,
     /// Whether Google's and Microsoft's programs don't run.
     pub asleep: AtomicBool,
+    /// Whether Kit can't get the apps here, as on Linux.
+    pub gets_nothing: AtomicBool,
     /// Whether apps refuse to stop.
     pub stubborn: AtomicBool,
     /// Whether they take a while to.
@@ -162,7 +164,7 @@ impl Default for MadeUp {
         let home = std::env::temp_dir().join(format!("kit-made-up-{}-{}", std::process::id(), MANY.fetch_add(1, Relaxed)));
         let pc = Self {
             now: 1_798_468_012, who: Mutex::new("sam".into()), apps: Default::default(), newest: Default::default(), running: Mutex::new(App::ALL.into()),
-            google: true.into(), sent: Mutex::new(Sent::Yes), takes: None, asleep: false.into(), used: Default::default(), opens: Default::default(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), smooth: Default::default(), old: false.into(), goes: true.into(), home,
+            google: true.into(), sent: Mutex::new(Sent::Yes), takes: None, asleep: false.into(), gets_nothing: false.into(), used: Default::default(), opens: Default::default(), unsigned: Default::default(), silent: Default::default(), stubborn: false.into(), slow: false.into(), fixed: false.into(), done: Default::default(), picks: Default::default(), smooth: Default::default(), old: false.into(), goes: true.into(), home,
         };
         let _ = fs::remove_dir_all(&pc.home);
         for folder in ["My Drive", "OneDrive", "D"] { fs::create_dir_all(pc.home.join(folder)).expect("a temporary folder") }
@@ -274,7 +276,7 @@ impl Machine for MadeUp {
         fs::remove_file(path).map_err(|why| why.to_string())
     }
 
-    fn can_get(&self) -> bool { true }
+    fn can_get(&self) -> bool { !self.gets_nothing.load(Relaxed) }
     fn in_use(&self, app: App) -> bool { self.used.lock().unwrap().contains(&app) }
     fn newest(&self) -> Result<(HashMap<App, Newer>, Vec<App>), String> {
         let silent = self.silent.lock().unwrap().clone();

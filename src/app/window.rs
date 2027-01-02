@@ -208,7 +208,13 @@ impl App {
         } else {
             pressed = pressed.or(popup::links::news(ui, place_of(0.0, popup::links::NEWS), NAME, CHANGELOG));
         }
-        if notice::renews() && notice::switch(ui, place_of(114.0 - less, notice::SWITCH), &self.updates) { self.sound(Sound::Tick) }
+        // Where Kit gets all of the apps, whether they come by themselves is in the settings. On Linux it only brings new versions of itself.
+        let turned = notice::renews() && if self.machine.can_get() {
+            notice::switch(ui, place_of(114.0 - less, notice::SWITCH), &self.updates)
+        } else {
+            notice::switches(ui, place_of(114.0 - less, notice::SWITCHES), &self.updates, "When you’re not using it")
+        };
+        if turned { self.sound(Sound::Tick) }
         if let Some(address) = pressed {
             // A test presses them too.
             if !cfg!(test) {

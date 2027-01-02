@@ -1,5 +1,11 @@
 # What's new in Kit
 
+## 0.8.4 · 2 January 2027
+On Linux, new versions can come by themselves
+- Kit asks once how you'd like them: automatically, just tell you, or never. Nothing goes online before you answer
+- Each one is checked before it's put in place, and the old one comes back if the new one doesn't start
+- Nothing changes on Windows
+
 ## 0.8.3 · 2 January 2027
 Gets Terrace 1.1.1
 - Windows come to the front more reliably, and missing icons are found
